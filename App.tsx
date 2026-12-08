@@ -41,11 +41,43 @@ export default function App() {
     }
   };
 
+  const deletePhoto = () => {
+    if (selectedImage === null) return;
+
+    Alert.alert(
+      'Delete Photo',
+      'Do you want to remove this photo from your gallery?',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            setImages((previousImages) => {
+              const index = previousImages.indexOf(selectedImage);
+
+              return previousImages.filter(
+                (_, i) => i !== index
+              );
+            });
+
+            setSelectedImage(null);
+          },
+        },
+      ]
+    );
+  };
+
   return (
     <View style={styles.container}>
       <StatusBar style="dark" />
 
-      <Text style={styles.title}>PocketGallery</Text>
+      <Text style={styles.title}>
+        PocketGallery
+      </Text>
 
       <Text style={styles.subtitle}>
         Your photos, your memories
@@ -113,6 +145,16 @@ export default function App() {
               resizeMode="contain"
             />
           )}
+
+          <TouchableOpacity
+            style={styles.deleteButton}
+            onPress={deletePhoto}
+            accessibilityLabel="Delete photo"
+          >
+            <Text style={styles.deleteButtonText}>
+              Delete Photo
+            </Text>
+          </TouchableOpacity>
         </View>
       </Modal>
     </View>
@@ -193,6 +235,19 @@ const styles = StyleSheet.create({
   },
   fullImage: {
     width: '100%',
-    height: '80%',
+    height: '70%',
+  },
+  deleteButton: {
+    position: 'absolute',
+    bottom: 50,
+    backgroundColor: '#DC2626',
+    paddingVertical: 15,
+    paddingHorizontal: 30,
+    borderRadius: 12,
+  },
+  deleteButtonText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: 'bold',
   },
 });
