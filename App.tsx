@@ -9,11 +9,13 @@ import {
   TouchableOpacity,
   FlatList,
   Alert,
+  Modal,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 
 export default function App() {
   const [images, setImages] = useState<string[]>([]);
+  const [selectedImage, setSelectedImage] = useState<string | null>(null);
 
   const pickImages = async () => {
     try {
@@ -67,12 +69,15 @@ export default function App() {
         numColumns={2}
         keyExtractor={(item, index) => index.toString()}
         renderItem={({ item }) => (
-          <View style={styles.imageContainer}>
+          <TouchableOpacity
+            style={styles.imageContainer}
+            onPress={() => setSelectedImage(item)}
+          >
             <Image
               source={{ uri: item }}
               style={styles.image}
             />
-          </View>
+          </TouchableOpacity>
         )}
         ListEmptyComponent={
           <Text style={styles.emptyText}>
@@ -81,6 +86,35 @@ export default function App() {
         }
         showsVerticalScrollIndicator={false}
       />
+
+      <Modal
+        visible={selectedImage !== null}
+        animationType="fade"
+        presentationStyle="fullScreen"
+        onRequestClose={() => setSelectedImage(null)}
+      >
+        <View style={styles.modalContainer}>
+          <StatusBar style="light" />
+
+          <TouchableOpacity
+            style={styles.closeButton}
+            onPress={() => setSelectedImage(null)}
+            accessibilityLabel="Close photo"
+          >
+            <Text style={styles.closeButtonText}>
+              ✕ Close
+            </Text>
+          </TouchableOpacity>
+
+          {selectedImage && (
+            <Image
+              source={{ uri: selectedImage }}
+              style={styles.fullImage}
+              resizeMode="contain"
+            />
+          )}
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -136,5 +170,29 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: '#777777',
     marginTop: 30,
+  },
+  modalContainer: {
+    flex: 1,
+    backgroundColor: '#000000',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  closeButton: {
+    position: 'absolute',
+    top: 65,
+    right: 20,
+    backgroundColor: '#333333',
+    padding: 12,
+    borderRadius: 10,
+    zIndex: 1,
+  },
+  closeButtonText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  fullImage: {
+    width: '100%',
+    height: '80%',
   },
 });
