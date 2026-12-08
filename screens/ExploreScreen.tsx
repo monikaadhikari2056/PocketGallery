@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -16,6 +15,13 @@ import {
 } from 'react-native';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import {
+  getFavourites,
+  saveFavourite,
+  removeFavourite,
+} from '../db/database';
+
 import { Artwork, searchArtworks } from '../services/artApi';
 
 const PAGE_SIZE = 20;
@@ -61,7 +67,22 @@ export default function ExploreScreen({
   const [savingFavourite, setSavingFavourite] =
     useState(false);
 
-  // Load saved favourites
+  // Convert an artwork to a database record
+  function toRecord(artwork: Artwork) {
+    return {
+      id: artwork.id,
+      title: artwork.title,
+      artist:
+        artwork.creators?.[0]?.description ||
+        'Unknown artist',
+      creationDate: artwork.creation_date || null,
+      description: artwork.description || null,
+      imageUrl: artwork.images?.web?.url || null,
+      artworkJson: JSON.stringify(artwork),
+    };
+  }
+
+  // Load saved favourites from SQLite
   useEffect(() => {
     async function loadFavourites() {
       try {
@@ -69,9 +90,28 @@ export default function ExploreScreen({
           FAVOURITES_KEY
         );
 
+        // Migrate previously saved favourites
         if (saved) {
-          setFavourites(JSON.parse(saved));
+          const oldFavourites: Artwork[] =
+            JSON.parse(saved);
+
+          for (const artwork of oldFavourites) {
+            await saveFavourite(toRecord(artwork));
+          }
+
+          await AsyncStorage.removeItem(
+            FAVOURITES_KEY
+          );
         }
+
+        const rows = await getFavourites();
+
+        setFavourites(
+          rows.map(
+            (row) =>
+              JSON.parse(row.artworkJson) as Artwork
+          )
+        );
 
         setFavouritesReady(true);
       } catch {
@@ -85,7 +125,7 @@ export default function ExploreScreen({
     loadFavourites();
   }, []);
 
-  // Save or remove a favourite artwork
+  // Save or remove a favourite using SQLite
   async function toggleFavourite(artwork: Artwork) {
     if (!favouritesReady || savingFavourite) return;
 
@@ -95,23 +135,27 @@ export default function ExploreScreen({
       (item) => item.id === artwork.id
     );
 
-    const updated = exists
-      ? favourites.filter(
-          (item) => item.id !== artwork.id
-        )
-      : [...favourites, artwork];
-
     try {
-      await AsyncStorage.setItem(
-        FAVOURITES_KEY,
-        JSON.stringify(updated)
-      );
+      if (exists) {
+        await removeFavourite(artwork.id);
 
-      setFavourites(updated);
+        setFavourites((previous) =>
+          previous.filter(
+            (item) => item.id !== artwork.id
+          )
+        );
+      } else {
+        await saveFavourite(toRecord(artwork));
+
+        setFavourites((previous) => [
+          ...previous,
+          artwork,
+        ]);
+      }
     } catch {
       Alert.alert(
         'Error',
-        'Unable to save favourites. Please try again.'
+        'Unable to update favourites. Please try again.'
       );
     } finally {
       setSavingFavourite(false);
@@ -119,7 +163,9 @@ export default function ExploreScreen({
   }
 
   // Load artworks from the museum API
-  async function loadArtworks(searchText: string = '') {
+  async function loadArtworks(
+    searchText: string = ''
+  ) {
     setLoading(true);
     setError('');
     setMoreError('');
@@ -173,7 +219,10 @@ export default function ExploreScreen({
         ];
       });
 
-      setOffset((previous) => previous + data.length);
+      setOffset(
+        (previous) => previous + data.length
+      );
+
       setHasMore(data.length === PAGE_SIZE);
     } catch {
       setMoreError(
@@ -206,7 +255,11 @@ export default function ExploreScreen({
   }
 
   // Display an artwork card
-  function renderArtwork({ item }: { item: Artwork }) {
+  function renderArtwork({
+    item,
+  }: {
+    item: Artwork;
+  }) {
     return (
       <TouchableOpacity
         style={styles.card}
@@ -290,7 +343,9 @@ export default function ExploreScreen({
             style={styles.searchInput}
             placeholder="Search artworks..."
             placeholderTextColor={
-              highContrast ? '#ffffff' : '#666666'
+              highContrast
+                ? '#ffffff'
+                : '#666666'
             }
             value={query}
             onChangeText={setQuery}
@@ -378,7 +433,8 @@ export default function ExploreScreen({
                 showsVerticalScrollIndicator={false}
                 ListEmptyComponent={
                   <Text style={styles.message}>
-                    No artworks found. Try another search.
+                    No artworks found. Try another
+                    search.
                   </Text>
                 }
                 renderItem={renderArtwork}
@@ -403,7 +459,9 @@ export default function ExploreScreen({
                           accessibilityRole="button"
                           accessibilityLabel="Load more artworks"
                         >
-                          <Text style={styles.buttonText}>
+                          <Text
+                            style={styles.buttonText}
+                          >
                             Load More
                           </Text>
                         </TouchableOpacity>
@@ -520,7 +578,8 @@ export default function ExploreScreen({
                     styles.disabledButton,
                 ]}
                 disabled={
-                  !favouritesReady || savingFavourite
+                  !favouritesReady ||
+                  savingFavourite
                 }
                 onPress={() =>
                   toggleFavourite(selectedArtwork)
