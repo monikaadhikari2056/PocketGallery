@@ -269,7 +269,7 @@ export default function ExploreScreen() {
                     </Text>
                   )}
                 </View>
-              ) : null
+              ) : undefined
             }
           />
         </>
