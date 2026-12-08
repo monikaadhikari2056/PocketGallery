@@ -1,40 +1,86 @@
+
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { StyleSheet, Text, View, Image, TouchableOpacity } from 'react-native';
+import {
+  StyleSheet,
+  Text,
+  View,
+  Image,
+  TouchableOpacity,
+  FlatList,
+  Alert,
+} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 
 export default function App() {
-  const [image, setImage] = useState<string | null>(null);
+  const [images, setImages] = useState<string[]>([]);
 
-  const pickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      quality: 1,
-    });
+  const pickImages = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        allowsEditing: false,
+        quality: 1,
+      });
 
-    if (!result.canceled) {
-      setImage(result.assets[0].uri);
+      if (!result.canceled) {
+        const newImages = result.assets.map(
+          (asset) => asset.uri
+        );
+
+        setImages((previousImages) => [
+          ...previousImages,
+          ...newImages,
+        ]);
+      }
+    } catch {
+      Alert.alert('Error', 'Unable to select photos.');
     }
   };
 
   return (
     <View style={styles.container}>
+      <StatusBar style="dark" />
+
       <Text style={styles.title}>PocketGallery</Text>
 
       <Text style={styles.subtitle}>
         Your photos, your memories
       </Text>
 
-      <TouchableOpacity style={styles.button} onPress={pickImage}>
-        <Text style={styles.buttonText}>Select Photo</Text>
+      <TouchableOpacity
+        style={styles.button}
+        onPress={pickImages}
+      >
+        <Text style={styles.buttonText}>
+          + Add Photos
+        </Text>
       </TouchableOpacity>
 
-      {image && (
-        <Image source={{ uri: image }} style={styles.image} />
-      )}
+      <Text style={styles.galleryTitle}>
+        My Gallery ({images.length} photos)
+      </Text>
 
-      <StatusBar style="auto" />
+      <FlatList
+        data={images}
+        numColumns={2}
+        keyExtractor={(item, index) => index.toString()}
+        renderItem={({ item }) => (
+          <View style={styles.imageContainer}>
+            <Image
+              source={{ uri: item }}
+              style={styles.image}
+            />
+          </View>
+        )}
+        ListEmptyComponent={
+          <Text style={styles.emptyText}>
+            No photos yet. Add your first photo!
+          </Text>
+        }
+        showsVerticalScrollIndicator={false}
+      />
     </View>
   );
 }
@@ -43,24 +89,26 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#f5f5f5',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
+    paddingTop: 80,
+    paddingHorizontal: 20,
   },
   title: {
     fontSize: 32,
     fontWeight: 'bold',
     color: '#333333',
+    textAlign: 'center',
   },
   subtitle: {
     fontSize: 16,
     color: '#666666',
+    textAlign: 'center',
     marginTop: 10,
   },
   button: {
     backgroundColor: '#4169E1',
     padding: 15,
-    borderRadius: 10,
+    borderRadius: 12,
+    alignItems: 'center',
     marginTop: 25,
   },
   buttonText: {
@@ -68,10 +116,25 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: 'bold',
   },
-  image: {
-    width: 280,
-    height: 280,
-    borderRadius: 15,
+  galleryTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
     marginTop: 25,
+    marginBottom: 15,
+    color: '#333333',
+  },
+  imageContainer: {
+    width: '50%',
+    padding: 5,
+  },
+  image: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: 12,
+  },
+  emptyText: {
+    textAlign: 'center',
+    color: '#777777',
+    marginTop: 30,
   },
 });
