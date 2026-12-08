@@ -10,6 +10,8 @@ import {
   TouchableOpacity,
   TextInput,
   Keyboard,
+  Modal,
+  ScrollView,
 } from 'react-native';
 
 import { Artwork, searchArtworks } from '../services/artApi';
@@ -26,6 +28,9 @@ export default function ExploreScreen() {
   const [lastQuery, setLastQuery] = useState('');
   const [hasMore, setHasMore] = useState(true);
   const [offset, setOffset] = useState(0);
+
+  const [selectedArtwork, setSelectedArtwork] =
+    useState<Artwork | null>(null);
 
   async function loadArtworks(searchText: string = '') {
     setLoading(true);
@@ -212,14 +217,18 @@ export default function ExploreScreen() {
               </Text>
             }
             renderItem={({ item }) => (
-              <View style={styles.card}>
+              <TouchableOpacity
+                style={styles.card}
+                onPress={() => setSelectedArtwork(item)}
+                accessibilityRole="button"
+                accessibilityLabel={`View details of ${item.title}`}
+              >
                 {item.images?.web?.url ? (
                   <Image
                     source={{
                       uri: item.images.web.url,
                     }}
                     style={styles.image}
-                    accessible={true}
                     accessibilityLabel={item.title}
                   />
                 ) : (
@@ -236,7 +245,7 @@ export default function ExploreScreen() {
                   {item.creators?.[0]?.description ||
                     'Unknown artist'}
                 </Text>
-              </View>
+              </TouchableOpacity>
             )}
             ListFooterComponent={
               artworks.length > 0 ? (
@@ -274,6 +283,95 @@ export default function ExploreScreen() {
           />
         </>
       )}
+
+      <Modal
+        visible={selectedArtwork !== null}
+        animationType="slide"
+        presentationStyle="fullScreen"
+        onRequestClose={() => setSelectedArtwork(null)}
+      >
+        <View style={styles.detailsContainer}>
+          <View style={styles.detailsHeader}>
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => setSelectedArtwork(null)}
+              accessibilityRole="button"
+              accessibilityLabel="Go back to artworks"
+            >
+              <Text style={styles.buttonText}>
+                {'← Back'}
+              </Text>
+            </TouchableOpacity>
+
+            <Text style={styles.detailsHeading}>
+              Artwork Details
+            </Text>
+          </View>
+
+          {selectedArtwork && (
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.detailsContent}
+            >
+              {selectedArtwork.images?.web?.url ? (
+                <Image
+                  source={{
+                    uri: selectedArtwork.images.web.url,
+                  }}
+                  style={styles.detailsImage}
+                  resizeMode="contain"
+                  accessible={true}
+                  accessibilityLabel={selectedArtwork.title}
+                />
+              ) : (
+                <View style={styles.detailsImage}>
+                  <Text style={styles.message}>
+                    Image unavailable
+                  </Text>
+                </View>
+              )}
+
+              <Text style={styles.detailsTitle}>
+                {selectedArtwork.title}
+              </Text>
+
+              <Text style={styles.detailsLabel}>
+                Artist
+              </Text>
+
+              <Text style={styles.detailsText}>
+                {selectedArtwork.creators
+                  ?.map((creator) => creator.description)
+                  .join(', ') || 'Unknown artist'}
+              </Text>
+
+              <Text style={styles.detailsLabel}>
+                Creation Date
+              </Text>
+
+              <Text style={styles.detailsText}>
+                {selectedArtwork.creation_date ||
+                  'Date unavailable'}
+              </Text>
+
+              <Text style={styles.detailsLabel}>
+                Description
+              </Text>
+
+              <Text style={styles.detailsText}>
+                {selectedArtwork.description
+                  ?.replace(/<[^>]*>/g, '')
+                  .trim() ||
+                  'No description available.'}
+              </Text>
+
+              <Text style={styles.sourceText}>
+                Source: Cleveland Museum of Art
+              </Text>
+            </ScrollView>
+          )}
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -409,5 +507,72 @@ const styles = StyleSheet.create({
   footer: {
     paddingVertical: 20,
     paddingHorizontal: 6,
+  },
+
+  detailsContainer: {
+    flex: 1,
+    backgroundColor: '#f5f5f5',
+    paddingTop: 65,
+    paddingHorizontal: 16,
+  },
+
+  detailsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 15,
+    marginBottom: 20,
+  },
+
+  backButton: {
+    backgroundColor: '#4169E1',
+    padding: 12,
+    borderRadius: 10,
+  },
+
+  detailsHeading: {
+    flex: 1,
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#222222',
+  },
+
+  detailsContent: {
+    paddingBottom: 40,
+  },
+
+  detailsImage: {
+    width: '100%',
+    height: 320,
+    backgroundColor: '#e5e5e5',
+    borderRadius: 12,
+  },
+
+  detailsTitle: {
+    fontSize: 26,
+    fontWeight: 'bold',
+    color: '#222222',
+    marginTop: 20,
+    marginBottom: 10,
+  },
+
+  detailsLabel: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#333333',
+    marginTop: 18,
+    marginBottom: 6,
+  },
+
+  detailsText: {
+    fontSize: 16,
+    color: '#555555',
+    lineHeight: 24,
+  },
+
+  sourceText: {
+    fontSize: 14,
+    color: '#666666',
+    marginTop: 25,
+    fontStyle: 'italic',
   },
 });
