@@ -1,6 +1,6 @@
 
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
@@ -12,37 +12,113 @@ import {
   Modal,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as FileSystem from 'expo-file-system/legacy';
+
+const STORAGE_KEY = 'PocketGalleryPhotos';
+
+const PHOTO_FOLDER =
+  FileSystem.documentDirectory + 'PocketGallery/';
 
 export default function App() {
   const [images, setImages] = useState<string[]>([]);
-  const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [selectedImage, setSelectedImage] =
+    useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
 
-  const pickImages = async () => {
+  // Load saved photos when the app opens
+  useEffect(() => {
+    loadPhotos();
+  }, []);
+
+  const loadPhotos = async () => {
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsMultipleSelection: true,
-        allowsEditing: false,
-        quality: 1,
-      });
+      await FileSystem.makeDirectoryAsync(
+        PHOTO_FOLDER,
+        { intermediates: true }
+      );
 
-      if (!result.canceled) {
-        const newImages = result.assets.map(
-          (asset) => asset.uri
-        );
+      const savedPhotos =
+        await AsyncStorage.getItem(STORAGE_KEY);
 
-        setImages((previousImages) => [
-          ...previousImages,
-          ...newImages,
-        ]);
+      if (savedPhotos !== null) {
+        setImages(JSON.parse(savedPhotos));
       }
-    } catch {
-      Alert.alert('Error', 'Unable to select photos.');
+
+      setLoading(false);
+    } catch (error) {
+      console.log(error);
+      Alert.alert('Error', 'Unable to load saved photos. Reload the app.');
     }
   };
 
+  // Save gallery information
+  const savePhotos = async (photos: string[]) => {
+    await AsyncStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(photos)
+    );
+
+    setImages(photos);
+  };
+
+  // Select and permanently copy photos
+  const pickImages = async () => {
+    if (loading || busy) return;
+
+    setBusy(true);
+
+    try {
+      const result =
+        await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          allowsMultipleSelection: true,
+          allowsEditing: false,
+          quality: 1,
+        });
+
+      if (!result.canceled) {
+        const newImages: string[] = [];
+
+        for (const asset of result.assets) {
+          const extension =
+            asset.uri.split('?')[0].match(/\.([a-zA-Z0-9]+)$/)?.[1] || 'jpg';
+
+          const fileName =
+            Date.now().toString() +
+            '_' +
+            Math.random().toString(36).slice(2) +
+            '.' + extension;
+
+          const newPath = PHOTO_FOLDER + fileName;
+
+          await FileSystem.copyAsync({
+            from: asset.uri,
+            to: newPath,
+          });
+
+          newImages.push(fileName);
+        }
+
+        await savePhotos([
+          ...images,
+          ...newImages,
+        ]);
+      }
+    } catch (error) {
+      console.log(error);
+      Alert.alert('Error', 'Unable to save photos.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Delete a photo from PocketGallery
   const deletePhoto = () => {
-    if (selectedImage === null) return;
+    if (selectedImage === null || busy) return;
+
+    const photoToDelete = selectedImage;
 
     Alert.alert(
       'Delete Photo',
@@ -55,16 +131,31 @@ export default function App() {
         {
           text: 'Delete',
           style: 'destructive',
-          onPress: () => {
-            setImages((previousImages) => {
-              const index = previousImages.indexOf(selectedImage);
+          onPress: async () => {
+            setBusy(true);
 
-              return previousImages.filter(
-                (_, i) => i !== index
+            try {
+              const updatedImages = images.filter(
+                (image) => image !== photoToDelete
               );
-            });
 
-            setSelectedImage(null);
+              await savePhotos(updatedImages);
+
+              setSelectedImage(null);
+
+              await FileSystem.deleteAsync(
+                PHOTO_FOLDER + photoToDelete,
+                { idempotent: true }
+              );
+            } catch (error) {
+              console.log(error);
+              Alert.alert(
+                'Error',
+                'Unable to complete photo deletion.'
+              );
+            } finally {
+              setBusy(false);
+            }
           },
         },
       ]
@@ -84,8 +175,12 @@ export default function App() {
       </Text>
 
       <TouchableOpacity
-        style={styles.button}
+        style={[
+          styles.button,
+          (loading || busy) && { opacity: 0.5 },
+        ]}
         onPress={pickImages}
+        disabled={loading || busy}
       >
         <Text style={styles.buttonText}>
           + Add Photos
@@ -99,21 +194,23 @@ export default function App() {
       <FlatList
         data={images}
         numColumns={2}
-        keyExtractor={(item, index) => index.toString()}
+        keyExtractor={(item) => item}
         renderItem={({ item }) => (
           <TouchableOpacity
             style={styles.imageContainer}
             onPress={() => setSelectedImage(item)}
           >
             <Image
-              source={{ uri: item }}
+              source={{ uri: PHOTO_FOLDER + item }}
               style={styles.image}
             />
           </TouchableOpacity>
         )}
         ListEmptyComponent={
           <Text style={styles.emptyText}>
-            No photos yet. Add your first photo!
+            {loading
+              ? 'Loading photos...'
+              : 'No photos yet. Add your first photo!'}
           </Text>
         }
         showsVerticalScrollIndicator={false}
@@ -140,7 +237,9 @@ export default function App() {
 
           {selectedImage && (
             <Image
-              source={{ uri: selectedImage }}
+              source={{
+                uri: PHOTO_FOLDER + selectedImage,
+              }}
               style={styles.fullImage}
               resizeMode="contain"
             />
@@ -149,6 +248,7 @@ export default function App() {
           <TouchableOpacity
             style={styles.deleteButton}
             onPress={deletePhoto}
+            disabled={busy}
             accessibilityLabel="Delete photo"
           >
             <Text style={styles.deleteButtonText}>
@@ -168,18 +268,21 @@ const styles = StyleSheet.create({
     paddingTop: 80,
     paddingHorizontal: 20,
   },
+
   title: {
     fontSize: 32,
     fontWeight: 'bold',
     color: '#333333',
     textAlign: 'center',
   },
+
   subtitle: {
     fontSize: 16,
     color: '#666666',
     textAlign: 'center',
     marginTop: 10,
   },
+
   button: {
     backgroundColor: '#4169E1',
     padding: 15,
@@ -187,11 +290,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 25,
   },
+
   buttonText: {
     color: '#ffffff',
     fontSize: 18,
     fontWeight: 'bold',
   },
+
   galleryTitle: {
     fontSize: 20,
     fontWeight: 'bold',
@@ -199,26 +304,31 @@ const styles = StyleSheet.create({
     marginBottom: 15,
     color: '#333333',
   },
+
   imageContainer: {
     width: '50%',
     padding: 5,
   },
+
   image: {
     width: '100%',
     aspectRatio: 1,
     borderRadius: 12,
   },
+
   emptyText: {
     textAlign: 'center',
     color: '#777777',
     marginTop: 30,
   },
+
   modalContainer: {
     flex: 1,
     backgroundColor: '#000000',
     justifyContent: 'center',
     alignItems: 'center',
   },
+
   closeButton: {
     position: 'absolute',
     top: 65,
@@ -228,15 +338,18 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     zIndex: 1,
   },
+
   closeButtonText: {
     color: '#ffffff',
     fontSize: 16,
     fontWeight: 'bold',
   },
+
   fullImage: {
     width: '100%',
     height: '70%',
   },
+
   deleteButton: {
     position: 'absolute',
     bottom: 50,
@@ -245,6 +358,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 30,
     borderRadius: 12,
   },
+
   deleteButtonText: {
     color: '#ffffff',
     fontSize: 16,
