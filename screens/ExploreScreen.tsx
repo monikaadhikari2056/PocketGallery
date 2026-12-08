@@ -14,21 +14,37 @@ import {
 
 import { Artwork, searchArtworks } from '../services/artApi';
 
+const PAGE_SIZE = 20;
+
 export default function ExploreScreen() {
   const [artworks, setArtworks] = useState<Artwork[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
+  const [moreError, setMoreError] = useState('');
   const [query, setQuery] = useState('');
   const [lastQuery, setLastQuery] = useState('');
+  const [hasMore, setHasMore] = useState(true);
+  const [offset, setOffset] = useState(0);
 
   async function loadArtworks(searchText: string = '') {
     setLoading(true);
     setError('');
+    setMoreError('');
     setLastQuery(searchText);
+    setOffset(0);
+    setHasMore(true);
 
     try {
-      const data = await searchArtworks(searchText);
+      const data = await searchArtworks(
+        searchText,
+        0,
+        PAGE_SIZE
+      );
+
       setArtworks(data);
+      setOffset(data.length);
+      setHasMore(data.length === PAGE_SIZE);
     } catch {
       setError(
         'Unable to load artworks. Check your internet connection.'
@@ -38,19 +54,56 @@ export default function ExploreScreen() {
     }
   }
 
+  async function loadMoreArtworks() {
+    if (loading || loadingMore || !hasMore) return;
+
+    setLoadingMore(true);
+    setMoreError('');
+
+    try {
+      const data = await searchArtworks(
+        lastQuery,
+        offset,
+        PAGE_SIZE
+      );
+
+      setArtworks((previous) => {
+        const existingIds = new Set(
+          previous.map((item) => item.id)
+        );
+
+        return [
+          ...previous,
+          ...data.filter(
+            (item) => !existingIds.has(item.id)
+          ),
+        ];
+      });
+
+      setOffset((previous) => previous + data.length);
+      setHasMore(data.length === PAGE_SIZE);
+    } catch {
+      setMoreError(
+        'Unable to load more artworks. Please try again.'
+      );
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
   useEffect(() => {
     loadArtworks();
   }, []);
 
   function handleSearch() {
-    if (loading) return;
+    if (loading || loadingMore) return;
 
     Keyboard.dismiss();
     loadArtworks(query.trim());
   }
 
   function clearSearch() {
-    if (loading) return;
+    if (loading || loadingMore) return;
 
     setQuery('');
     Keyboard.dismiss();
@@ -59,7 +112,9 @@ export default function ExploreScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Pocket Gallery</Text>
+      <Text style={styles.title}>
+        Pocket Gallery
+      </Text>
 
       <Text style={styles.subtitle}>
         Explore the Cleveland Museum of Art
@@ -80,30 +135,38 @@ export default function ExploreScreen() {
         <TouchableOpacity
           style={[
             styles.button,
-            loading && styles.disabledButton,
+            (loading || loadingMore) &&
+              styles.disabledButton,
           ]}
           onPress={handleSearch}
-          disabled={loading}
+          disabled={loading || loadingMore}
           accessibilityRole="button"
           accessibilityLabel="Search artworks"
         >
-          <Text style={styles.buttonText}>Search</Text>
+          <Text style={styles.buttonText}>
+            Search
+          </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           style={styles.clearButton}
           onPress={clearSearch}
-          disabled={loading}
+          disabled={loading || loadingMore}
           accessibilityRole="button"
           accessibilityLabel="Clear search"
         >
-          <Text style={styles.clearButtonText}>Clear</Text>
+          <Text style={styles.clearButtonText}>
+            Clear
+          </Text>
         </TouchableOpacity>
       </View>
 
       {loading ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#4169E1" />
+          <ActivityIndicator
+            size="large"
+            color="#4169E1"
+          />
 
           <Text style={styles.message}>
             Loading artworks...
@@ -111,14 +174,18 @@ export default function ExploreScreen() {
         </View>
       ) : error ? (
         <View>
-          <Text style={styles.error}>{error}</Text>
+          <Text style={styles.error}>
+            {error}
+          </Text>
 
           <TouchableOpacity
             style={styles.button}
             onPress={() => loadArtworks(lastQuery)}
             accessibilityRole="button"
           >
-            <Text style={styles.buttonText}>Try Again</Text>
+            <Text style={styles.buttonText}>
+              Try Again
+            </Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -127,13 +194,18 @@ export default function ExploreScreen() {
             {lastQuery
               ? `Results for "${lastQuery}"`
               : 'Explore artworks'}
+            {' - '}
+            {artworks.length} artworks
           </Text>
 
           <FlatList
             data={artworks}
-            keyExtractor={(item) => item.id.toString()}
+            keyExtractor={(item) =>
+              item.id.toString()
+            }
             numColumns={2}
             keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
             ListEmptyComponent={
               <Text style={styles.message}>
                 No artworks found. Try another search.
@@ -143,7 +215,9 @@ export default function ExploreScreen() {
               <View style={styles.card}>
                 {item.images?.web?.url ? (
                   <Image
-                    source={{ uri: item.images.web.url }}
+                    source={{
+                      uri: item.images.web.url,
+                    }}
                     style={styles.image}
                     accessible={true}
                     accessibilityLabel={item.title}
@@ -164,6 +238,39 @@ export default function ExploreScreen() {
                 </Text>
               </View>
             )}
+            ListFooterComponent={
+              artworks.length > 0 ? (
+                <View style={styles.footer}>
+                  {moreError ? (
+                    <Text style={styles.error}>
+                      {moreError}
+                    </Text>
+                  ) : null}
+
+                  {loadingMore ? (
+                    <ActivityIndicator
+                      size="large"
+                      color="#4169E1"
+                    />
+                  ) : hasMore ? (
+                    <TouchableOpacity
+                      style={styles.button}
+                      onPress={loadMoreArtworks}
+                      accessibilityRole="button"
+                      accessibilityLabel="Load more artworks"
+                    >
+                      <Text style={styles.buttonText}>
+                        Load More
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <Text style={styles.message}>
+                      No more artworks.
+                    </Text>
+                  )}
+                </View>
+              ) : null
+            }
           />
         </>
       )}
@@ -297,5 +404,10 @@ const styles = StyleSheet.create({
     color: '#555555',
     textAlign: 'center',
     marginTop: 15,
+  },
+
+  footer: {
+    paddingVertical: 20,
+    paddingHorizontal: 6,
   },
 });
