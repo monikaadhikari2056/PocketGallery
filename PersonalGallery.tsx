@@ -11,6 +11,7 @@ import {
   Alert,
   Modal,
 } from 'react-native';
+
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -21,7 +22,17 @@ const STORAGE_KEY = 'PocketGalleryPhotos';
 const PHOTO_FOLDER =
   FileSystem.documentDirectory + 'PocketGallery/';
 
-export default function App() {
+type PersonalGalleryProps = {
+  largeText?: boolean;
+  highContrast?: boolean;
+};
+
+export default function PersonalGallery({
+  largeText = false,
+  highContrast = false,
+}: PersonalGalleryProps) {
+  const styles = createStyles(largeText, highContrast);
+
   const [images, setImages] = useState<string[]>([]);
   const [selectedImage, setSelectedImage] =
     useState<string | null>(null);
@@ -247,7 +258,9 @@ export default function App() {
 
   return (
     <View style={styles.container}>
-      <StatusBar style="dark" />
+      <StatusBar
+        style={highContrast ? 'light' : 'dark'}
+      />
 
       <Text style={styles.title}>
         PocketGallery
@@ -260,10 +273,12 @@ export default function App() {
       <TouchableOpacity
         style={[
           styles.button,
-          (loading || busy) && { opacity: 0.5 },
+          (loading || busy) && styles.disabledButton,
         ]}
         onPress={pickImages}
         disabled={loading || busy}
+        accessibilityRole="button"
+        accessibilityLabel="Add photos from phone gallery"
       >
         <Text style={styles.buttonText}>
           + Add Photos
@@ -273,10 +288,12 @@ export default function App() {
       <TouchableOpacity
         style={[
           styles.cameraButton,
-          (loading || busy) && { opacity: 0.5 },
+          (loading || busy) && styles.disabledButton,
         ]}
         onPress={takePhoto}
         disabled={loading || busy}
+        accessibilityRole="button"
+        accessibilityLabel="Take a photo using camera"
       >
         <Text style={styles.buttonText}>
           Take Photo
@@ -291,10 +308,13 @@ export default function App() {
         data={images}
         numColumns={2}
         keyExtractor={(item) => item}
-        renderItem={({ item }) => (
+        renderItem={({ item, index }) => (
           <TouchableOpacity
             style={styles.imageContainer}
             onPress={() => setSelectedImage(item)}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel={`Open photo ${index + 1}`}
           >
             <Image
               source={{ uri: PHOTO_FOLDER + item }}
@@ -327,10 +347,11 @@ export default function App() {
             style={styles.closeButton}
             onPress={() => setSelectedImage(null)}
             disabled={busy}
+            accessibilityRole="button"
             accessibilityLabel="Close photo"
           >
             <Text style={styles.closeButtonText}>
-              Γ£ò Close
+              Close
             </Text>
           </TouchableOpacity>
 
@@ -341,6 +362,8 @@ export default function App() {
               }}
               style={styles.fullImage}
               resizeMode="contain"
+              accessible={true}
+              accessibilityLabel="Selected gallery photo"
             />
           )}
 
@@ -348,10 +371,11 @@ export default function App() {
             <TouchableOpacity
               style={[
                 styles.shareButton,
-                busy && { opacity: 0.5 },
+                busy && styles.disabledButton,
               ]}
               onPress={sharePhoto}
               disabled={busy}
+              accessibilityRole="button"
               accessibilityLabel="Share photo"
             >
               <Text style={styles.actionButtonText}>
@@ -362,13 +386,14 @@ export default function App() {
             <TouchableOpacity
               style={[
                 styles.deleteButton,
-                busy && { opacity: 0.5 },
+                busy && styles.disabledButton,
               ]}
               onPress={deletePhoto}
               disabled={busy}
+              accessibilityRole="button"
               accessibilityLabel="Delete photo"
             >
-              <Text style={styles.actionButtonText}>
+              <Text style={styles.deleteButtonText}>
                 Delete Photo
               </Text>
             </TouchableOpacity>
@@ -379,127 +404,189 @@ export default function App() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f5f5f5',
-    paddingTop: 80,
-    paddingHorizontal: 20,
-  },
+// Accessibility styles
+function createStyles(
+  largeText: boolean,
+  highContrast: boolean
+) {
+  const backgroundColor = highContrast
+    ? '#000000'
+    : '#f5f5f5';
 
-  title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#333333',
-    textAlign: 'center',
-  },
+  const textColor = highContrast
+    ? '#ffffff'
+    : '#333333';
 
-  subtitle: {
-    fontSize: 16,
-    color: '#666666',
-    textAlign: 'center',
-    marginTop: 10,
-  },
+  const secondaryTextColor = highContrast
+    ? '#ffffff'
+    : '#666666';
 
-  button: {
-    backgroundColor: '#4169E1',
-    padding: 15,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 25,
-  },
+  const buttonColor = highContrast
+    ? '#ffff00'
+    : '#4169E1';
 
-  cameraButton: {
-    backgroundColor: '#16834A',
-    padding: 15,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 12,
-  },
+  const buttonTextColor = highContrast
+    ? '#000000'
+    : '#ffffff';
 
-  buttonText: {
-    color: '#ffffff',
-    fontSize: 18,
-    fontWeight: 'bold',
-  },
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor,
+      paddingTop: 16,
+      paddingHorizontal: 20,
+    },
 
-  galleryTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginTop: 25,
-    marginBottom: 15,
-    color: '#333333',
-  },
+    title: {
+      fontSize: largeText ? 38 : 32,
+      fontWeight: 'bold',
+      color: textColor,
+      textAlign: 'center',
+    },
 
-  imageContainer: {
-    width: '50%',
-    padding: 5,
-  },
+    subtitle: {
+      fontSize: largeText ? 20 : 16,
+      color: secondaryTextColor,
+      textAlign: 'center',
+      marginTop: 10,
+    },
 
-  image: {
-    width: '100%',
-    aspectRatio: 1,
-    borderRadius: 12,
-  },
+    button: {
+      backgroundColor: buttonColor,
+      padding: 15,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: 50,
+      marginTop: 25,
+    },
 
-  emptyText: {
-    textAlign: 'center',
-    color: '#777777',
-    marginTop: 30,
-  },
+    cameraButton: {
+      backgroundColor: highContrast
+        ? '#ffff00'
+        : '#16834A',
+      padding: 15,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: 50,
+      marginTop: 12,
+    },
 
-  modalContainer: {
-    flex: 1,
-    backgroundColor: '#000000',
-    alignItems: 'center',
-    paddingTop: 120,
-    paddingBottom: 50,
-  },
+    buttonText: {
+      color: buttonTextColor,
+      fontSize: largeText ? 22 : 18,
+      fontWeight: 'bold',
+      textAlign: 'center',
+    },
 
-  closeButton: {
-    position: 'absolute',
-    top: 65,
-    right: 20,
-    backgroundColor: '#333333',
-    padding: 12,
-    borderRadius: 10,
-    zIndex: 1,
-  },
+    disabledButton: {
+      opacity: 0.5,
+    },
 
-  closeButtonText: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
+    galleryTitle: {
+      fontSize: largeText ? 26 : 20,
+      fontWeight: 'bold',
+      marginTop: 25,
+      marginBottom: 15,
+      color: textColor,
+    },
 
-  fullImage: {
-    width: '100%',
-    flex: 1,
-  },
+    imageContainer: {
+      width: '50%',
+      padding: 5,
+    },
 
-  actionButtons: {
-    width: '80%',
-    marginTop: 20,
-    gap: 12,
-  },
+    image: {
+      width: '100%',
+      aspectRatio: 1,
+      borderRadius: 12,
+      borderWidth: highContrast ? 2 : 0,
+      borderColor: '#ffffff',
+    },
 
-  shareButton: {
-    backgroundColor: '#4169E1',
-    paddingVertical: 15,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
+    emptyText: {
+      fontSize: largeText ? 20 : 16,
+      textAlign: 'center',
+      color: secondaryTextColor,
+      marginTop: 30,
+    },
 
-  deleteButton: {
-    backgroundColor: '#DC2626',
-    paddingVertical: 15,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
+    modalContainer: {
+      flex: 1,
+      backgroundColor: '#000000',
+      alignItems: 'center',
+      paddingTop: 120,
+      paddingBottom: 50,
+    },
 
-  actionButtonText: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-});
+    closeButton: {
+      position: 'absolute',
+      top: 65,
+      right: 20,
+      backgroundColor: highContrast
+        ? '#ffff00'
+        : '#333333',
+      padding: 12,
+      minHeight: 48,
+      justifyContent: 'center',
+      borderRadius: 10,
+      zIndex: 1,
+    },
+
+    closeButtonText: {
+      color: buttonTextColor,
+      fontSize: largeText ? 20 : 16,
+      fontWeight: 'bold',
+    },
+
+    fullImage: {
+      width: '100%',
+      flex: 1,
+    },
+
+    actionButtons: {
+      width: '80%',
+      marginTop: 20,
+      gap: 12,
+    },
+
+    shareButton: {
+      backgroundColor: buttonColor,
+      paddingVertical: 15,
+      minHeight: 50,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+
+    deleteButton: {
+      backgroundColor: highContrast
+        ? '#000000'
+        : '#DC2626',
+      borderWidth: highContrast ? 2 : 0,
+      borderColor: '#ffff00',
+      paddingVertical: 15,
+      minHeight: 50,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+
+    actionButtonText: {
+      color: buttonTextColor,
+      fontSize: largeText ? 20 : 16,
+      fontWeight: 'bold',
+      textAlign: 'center',
+    },
+
+    deleteButtonText: {
+      color: highContrast
+        ? '#ffff00'
+        : '#ffffff',
+      fontSize: largeText ? 20 : 16,
+      fontWeight: 'bold',
+      textAlign: 'center',
+    },
+  });
+}

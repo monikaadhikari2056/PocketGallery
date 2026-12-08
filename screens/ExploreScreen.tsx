@@ -21,7 +21,21 @@ import { Artwork, searchArtworks } from '../services/artApi';
 const PAGE_SIZE = 20;
 const FAVOURITES_KEY = 'PocketGalleryFavourites';
 
-export default function ExploreScreen() {
+type ExploreScreenProps = {
+  largeText?: boolean;
+  highContrast?: boolean;
+};
+
+export default function ExploreScreen({
+  largeText = false,
+  highContrast = false,
+}: ExploreScreenProps) {
+  const styles = createStyles(largeText, highContrast);
+
+  const accentColor = highContrast
+    ? '#ffff00'
+    : '#4169E1';
+
   const [artworks, setArtworks] = useState<Artwork[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -191,6 +205,43 @@ export default function ExploreScreen() {
     loadArtworks();
   }
 
+  // Display an artwork card
+  function renderArtwork({ item }: { item: Artwork }) {
+    return (
+      <TouchableOpacity
+        style={styles.card}
+        onPress={() => setSelectedArtwork(item)}
+        accessibilityRole="button"
+        accessibilityLabel={`View details of ${item.title}`}
+      >
+        {item.images?.web?.url ? (
+          <Image
+            source={{
+              uri: item.images.web.url,
+            }}
+            style={styles.image}
+            accessibilityLabel={item.title}
+          />
+        ) : (
+          <View style={styles.image}>
+            <Text style={styles.message}>
+              Image unavailable
+            </Text>
+          </View>
+        )}
+
+        <Text style={styles.artTitle}>
+          {item.title}
+        </Text>
+
+        <Text style={styles.artist}>
+          {item.creators?.[0]?.description ||
+            'Unknown artist'}
+        </Text>
+      </TouchableOpacity>
+    );
+  }
+
   return (
     <View style={styles.container}>
       <Text style={styles.title}>
@@ -203,9 +254,10 @@ export default function ExploreScreen() {
 
       <TouchableOpacity
         style={styles.favouriteButton}
-        onPress={() =>
-          setShowFavourites(!showFavourites)
-        }
+        onPress={() => {
+          Keyboard.dismiss();
+          setShowFavourites(!showFavourites);
+        }}
         accessibilityRole="button"
       >
         <Text style={styles.buttonText}>
@@ -230,46 +282,16 @@ export default function ExploreScreen() {
                 : 'Favourites unavailable or loading.'}
             </Text>
           }
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={styles.card}
-              onPress={() =>
-                setSelectedArtwork(item)
-              }
-              accessibilityRole="button"
-              accessibilityLabel={`View details of ${item.title}`}
-            >
-              {item.images?.web?.url ? (
-                <Image
-                  source={{
-                    uri: item.images.web.url,
-                  }}
-                  style={styles.image}
-                  accessibilityLabel={item.title}
-                />
-              ) : (
-                <View style={styles.image}>
-                  <Text>Image unavailable</Text>
-                </View>
-              )}
-
-              <Text style={styles.artTitle}>
-                {item.title}
-              </Text>
-
-              <Text style={styles.artist}>
-                {item.creators?.[0]?.description ||
-                  'Unknown artist'}
-              </Text>
-            </TouchableOpacity>
-          )}
+          renderItem={renderArtwork}
         />
       ) : (
         <>
           <TextInput
             style={styles.searchInput}
             placeholder="Search artworks..."
-            placeholderTextColor="#666666"
+            placeholderTextColor={
+              highContrast ? '#ffffff' : '#666666'
+            }
             value={query}
             onChangeText={setQuery}
             onSubmitEditing={handleSearch}
@@ -311,7 +333,7 @@ export default function ExploreScreen() {
             <View style={styles.loadingContainer}>
               <ActivityIndicator
                 size="large"
-                color="#4169E1"
+                color={accentColor}
               />
 
               <Text style={styles.message}>
@@ -359,39 +381,7 @@ export default function ExploreScreen() {
                     No artworks found. Try another search.
                   </Text>
                 }
-                renderItem={({ item }) => (
-                  <TouchableOpacity
-                    style={styles.card}
-                    onPress={() =>
-                      setSelectedArtwork(item)
-                    }
-                    accessibilityRole="button"
-                    accessibilityLabel={`View details of ${item.title}`}
-                  >
-                    {item.images?.web?.url ? (
-                      <Image
-                        source={{
-                          uri: item.images.web.url,
-                        }}
-                        style={styles.image}
-                        accessibilityLabel={item.title}
-                      />
-                    ) : (
-                      <View style={styles.image}>
-                        <Text>Image unavailable</Text>
-                      </View>
-                    )}
-
-                    <Text style={styles.artTitle}>
-                      {item.title}
-                    </Text>
-
-                    <Text style={styles.artist}>
-                      {item.creators?.[0]?.description ||
-                        'Unknown artist'}
-                    </Text>
-                  </TouchableOpacity>
-                )}
+                renderItem={renderArtwork}
                 ListFooterComponent={
                   artworks.length > 0 ? (
                     <View style={styles.footer}>
@@ -404,7 +394,7 @@ export default function ExploreScreen() {
                       {loadingMore ? (
                         <ActivityIndicator
                           size="large"
-                          color="#4169E1"
+                          color={accentColor}
                         />
                       ) : hasMore ? (
                         <TouchableOpacity
@@ -560,213 +550,261 @@ export default function ExploreScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f5f5f5',
-    padding: 16,
-  },
+// Accessibility styles
+function createStyles(
+  largeText: boolean,
+  highContrast: boolean
+) {
+  const backgroundColor = highContrast
+    ? '#000000'
+    : '#f5f5f5';
 
-  title: {
-    fontSize: 30,
-    fontWeight: 'bold',
-    color: '#222222',
-    marginBottom: 8,
-  },
+  const textColor = highContrast
+    ? '#ffffff'
+    : '#222222';
 
-  subtitle: {
-    fontSize: 16,
-    color: '#555555',
-    marginBottom: 20,
-  },
+  const secondaryTextColor = highContrast
+    ? '#ffffff'
+    : '#555555';
 
-  searchInput: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#777777',
-    borderRadius: 10,
-    padding: 14,
-    fontSize: 18,
-    color: '#222222',
-    minHeight: 50,
-  },
+  const cardColor = highContrast
+    ? '#222222'
+    : '#ffffff';
 
-  searchRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 10,
-    marginBottom: 15,
-  },
+  const buttonColor = highContrast
+    ? '#ffff00'
+    : '#4169E1';
 
-  button: {
-    flexGrow: 1,
-    backgroundColor: '#4169E1',
-    padding: 15,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 50,
-  },
+  const buttonTextColor = highContrast
+    ? '#000000'
+    : '#ffffff';
 
-  buttonText: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor,
+      padding: 16,
+    },
 
-  disabledButton: {
-    opacity: 0.5,
-  },
+    title: {
+      fontSize: largeText ? 36 : 30,
+      fontWeight: 'bold',
+      color: textColor,
+      marginBottom: 8,
+    },
 
-  clearButton: {
-    backgroundColor: '#e5e5e5',
-    padding: 15,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 50,
-  },
+    subtitle: {
+      fontSize: largeText ? 20 : 16,
+      color: secondaryTextColor,
+      marginBottom: 20,
+    },
 
-  clearButtonText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#222222',
-  },
+    searchInput: {
+      backgroundColor: cardColor,
+      borderWidth: highContrast ? 2 : 1,
+      borderColor: highContrast
+        ? '#ffffff'
+        : '#777777',
+      borderRadius: 10,
+      padding: 14,
+      fontSize: largeText ? 22 : 18,
+      color: textColor,
+      minHeight: 50,
+    },
 
-  resultsText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#333333',
-    marginBottom: 10,
-  },
+    searchRow: {
+      flexDirection: 'row',
+      gap: 10,
+      marginTop: 10,
+      marginBottom: 15,
+    },
 
-  card: {
-    flex: 1,
-    maxWidth: '50%',
-    margin: 6,
-    padding: 8,
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-  },
+    button: {
+      flexGrow: 1,
+      backgroundColor: buttonColor,
+      padding: 15,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: 50,
+    },
 
-  image: {
-    width: '100%',
-    height: 150,
-    borderRadius: 8,
-    backgroundColor: '#dddddd',
-    resizeMode: 'cover',
-  },
+    buttonText: {
+      color: buttonTextColor,
+      fontSize: largeText ? 20 : 16,
+      fontWeight: 'bold',
+      textAlign: 'center',
+    },
 
-  artTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#222222',
-    marginTop: 8,
-  },
+    disabledButton: {
+      opacity: 0.5,
+    },
 
-  artist: {
-    fontSize: 14,
-    color: '#555555',
-    marginTop: 4,
-  },
+    clearButton: {
+      backgroundColor: highContrast
+        ? '#333333'
+        : '#e5e5e5',
+      borderWidth: highContrast ? 1 : 0,
+      borderColor: '#ffffff',
+      padding: 15,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: 50,
+    },
 
-  error: {
-    fontSize: 16,
-    color: '#b91c1c',
-    marginBottom: 15,
-  },
+    clearButtonText: {
+      fontSize: largeText ? 20 : 16,
+      fontWeight: 'bold',
+      color: textColor,
+    },
 
-  loadingContainer: {
-    paddingTop: 30,
-    alignItems: 'center',
-  },
+    resultsText: {
+      fontSize: largeText ? 20 : 16,
+      fontWeight: 'bold',
+      color: textColor,
+      marginBottom: 10,
+    },
 
-  message: {
-    fontSize: 16,
-    color: '#555555',
-    textAlign: 'center',
-    marginTop: 15,
-  },
+    card: {
+      flex: 1,
+      maxWidth: '50%',
+      margin: 6,
+      padding: 8,
+      backgroundColor: cardColor,
+      borderRadius: 12,
+      borderWidth: highContrast ? 1 : 0,
+      borderColor: '#ffffff',
+    },
 
-  footer: {
-    paddingVertical: 20,
-    paddingHorizontal: 6,
-  },
+    image: {
+      width: '100%',
+      height: 150,
+      borderRadius: 8,
+      backgroundColor: highContrast
+        ? '#444444'
+        : '#dddddd',
+      resizeMode: 'cover',
+    },
 
-  detailsContainer: {
-    flex: 1,
-    backgroundColor: '#f5f5f5',
-    paddingTop: 65,
-    paddingHorizontal: 16,
-  },
+    artTitle: {
+      fontSize: largeText ? 20 : 16,
+      fontWeight: 'bold',
+      color: textColor,
+      marginTop: 8,
+    },
 
-  detailsHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 15,
-    marginBottom: 20,
-  },
+    artist: {
+      fontSize: largeText ? 18 : 14,
+      color: secondaryTextColor,
+      marginTop: 4,
+    },
 
-  backButton: {
-    backgroundColor: '#4169E1',
-    padding: 12,
-    borderRadius: 10,
-  },
+    error: {
+      fontSize: largeText ? 20 : 16,
+      color: highContrast
+        ? '#ffff00'
+        : '#b91c1c',
+      marginBottom: 15,
+    },
 
-  detailsHeading: {
-    flex: 1,
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#222222',
-  },
+    loadingContainer: {
+      paddingTop: 30,
+      alignItems: 'center',
+    },
 
-  detailsContent: {
-    paddingBottom: 40,
-  },
+    message: {
+      fontSize: largeText ? 20 : 16,
+      color: secondaryTextColor,
+      textAlign: 'center',
+      marginTop: 15,
+    },
 
-  detailsImage: {
-    width: '100%',
-    height: 320,
-    backgroundColor: '#e5e5e5',
-    borderRadius: 12,
-  },
+    footer: {
+      paddingVertical: 20,
+      paddingHorizontal: 6,
+    },
 
-  detailsTitle: {
-    fontSize: 26,
-    fontWeight: 'bold',
-    color: '#222222',
-    marginTop: 20,
-    marginBottom: 10,
-  },
+    detailsContainer: {
+      flex: 1,
+      backgroundColor,
+      paddingTop: 65,
+      paddingHorizontal: 16,
+    },
 
-  detailsLabel: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333333',
-    marginTop: 18,
-    marginBottom: 6,
-  },
+    detailsHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 15,
+      marginBottom: 20,
+    },
 
-  detailsText: {
-    fontSize: 16,
-    color: '#555555',
-    lineHeight: 24,
-  },
+    backButton: {
+      backgroundColor: buttonColor,
+      padding: 12,
+      minHeight: 50,
+      justifyContent: 'center',
+      borderRadius: 10,
+    },
 
-  favouriteButton: {
-    backgroundColor: '#4169E1',
-    padding: 15,
-    borderRadius: 10,
-    alignItems: 'center',
-    marginBottom: 12,
-    marginTop: 10,
-    minHeight: 50,
-  },
+    detailsHeading: {
+      flex: 1,
+      fontSize: largeText ? 26 : 22,
+      fontWeight: 'bold',
+      color: textColor,
+    },
 
-  sourceText: {
-    fontSize: 14,
-    color: '#666666',
-    marginTop: 25,
-    fontStyle: 'italic',
-  },
-});
+    detailsContent: {
+      paddingBottom: 40,
+    },
+
+    detailsImage: {
+      width: '100%',
+      height: 320,
+      backgroundColor: highContrast
+        ? '#444444'
+        : '#e5e5e5',
+      borderRadius: 12,
+    },
+
+    detailsTitle: {
+      fontSize: largeText ? 32 : 26,
+      fontWeight: 'bold',
+      color: textColor,
+      marginTop: 20,
+      marginBottom: 10,
+    },
+
+    detailsLabel: {
+      fontSize: largeText ? 22 : 18,
+      fontWeight: 'bold',
+      color: textColor,
+      marginTop: 18,
+      marginBottom: 6,
+    },
+
+    detailsText: {
+      fontSize: largeText ? 20 : 16,
+      color: secondaryTextColor,
+      lineHeight: largeText ? 30 : 24,
+    },
+
+    favouriteButton: {
+      backgroundColor: buttonColor,
+      padding: 15,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 12,
+      marginTop: 10,
+      minHeight: 50,
+    },
+
+    sourceText: {
+      fontSize: largeText ? 18 : 14,
+      color: secondaryTextColor,
+      marginTop: 25,
+      fontStyle: 'italic',
+    },
+  });
+}
