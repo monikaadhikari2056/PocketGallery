@@ -14,6 +14,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 
 const STORAGE_KEY = 'PocketGalleryPhotos';
 
@@ -161,6 +162,41 @@ export default function App() {
     }
   };
 
+  // Share a selected photo
+  const sharePhoto = async () => {
+    if (selectedImage === null || busy) return;
+
+    setBusy(true);
+
+    try {
+      const available =
+        await Sharing.isAvailableAsync();
+
+      if (!available) {
+        Alert.alert(
+          'Sharing Unavailable',
+          'Sharing is not supported on this device.'
+        );
+        return;
+      }
+
+      await Sharing.shareAsync(
+        PHOTO_FOLDER + selectedImage,
+        {
+          dialogTitle: 'Share Photo',
+        }
+      );
+    } catch (error) {
+      console.log(error);
+      Alert.alert(
+        'Error',
+        'Unable to share this photo.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // Delete a photo from PocketGallery
   const deletePhoto = () => {
     if (selectedImage === null || busy) return;
@@ -280,7 +316,9 @@ export default function App() {
         visible={selectedImage !== null}
         animationType="fade"
         presentationStyle="fullScreen"
-        onRequestClose={() => setSelectedImage(null)}
+        onRequestClose={() => {
+          if (!busy) setSelectedImage(null);
+        }}
       >
         <View style={styles.modalContainer}>
           <StatusBar style="light" />
@@ -288,6 +326,7 @@ export default function App() {
           <TouchableOpacity
             style={styles.closeButton}
             onPress={() => setSelectedImage(null)}
+            disabled={busy}
             accessibilityLabel="Close photo"
           >
             <Text style={styles.closeButtonText}>
@@ -305,16 +344,35 @@ export default function App() {
             />
           )}
 
-          <TouchableOpacity
-            style={styles.deleteButton}
-            onPress={deletePhoto}
-            disabled={busy}
-            accessibilityLabel="Delete photo"
-          >
-            <Text style={styles.deleteButtonText}>
-              Delete Photo
-            </Text>
-          </TouchableOpacity>
+          <View style={styles.actionButtons}>
+            <TouchableOpacity
+              style={[
+                styles.shareButton,
+                busy && { opacity: 0.5 },
+              ]}
+              onPress={sharePhoto}
+              disabled={busy}
+              accessibilityLabel="Share photo"
+            >
+              <Text style={styles.actionButtonText}>
+                Share Photo
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.deleteButton,
+                busy && { opacity: 0.5 },
+              ]}
+              onPress={deletePhoto}
+              disabled={busy}
+              accessibilityLabel="Delete photo"
+            >
+              <Text style={styles.actionButtonText}>
+                Delete Photo
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </Modal>
     </View>
@@ -393,8 +451,9 @@ const styles = StyleSheet.create({
   modalContainer: {
     flex: 1,
     backgroundColor: '#000000',
-    justifyContent: 'center',
     alignItems: 'center',
+    paddingTop: 120,
+    paddingBottom: 50,
   },
 
   closeButton: {
@@ -415,19 +474,30 @@ const styles = StyleSheet.create({
 
   fullImage: {
     width: '100%',
-    height: '70%',
+    flex: 1,
+  },
+
+  actionButtons: {
+    width: '80%',
+    marginTop: 20,
+    gap: 12,
+  },
+
+  shareButton: {
+    backgroundColor: '#4169E1',
+    paddingVertical: 15,
+    borderRadius: 12,
+    alignItems: 'center',
   },
 
   deleteButton: {
-    position: 'absolute',
-    bottom: 50,
     backgroundColor: '#DC2626',
     paddingVertical: 15,
-    paddingHorizontal: 30,
     borderRadius: 12,
+    alignItems: 'center',
   },
 
-  deleteButtonText: {
+  actionButtonText: {
     color: '#ffffff',
     fontSize: 16,
     fontWeight: 'bold',
