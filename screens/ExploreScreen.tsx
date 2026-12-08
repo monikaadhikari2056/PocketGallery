@@ -8,6 +8,8 @@ import {
   StyleSheet,
   ActivityIndicator,
   TouchableOpacity,
+  TextInput,
+  Keyboard,
 } from 'react-native';
 
 import { Artwork, searchArtworks } from '../services/artApi';
@@ -16,16 +18,21 @@ export default function ExploreScreen() {
   const [artworks, setArtworks] = useState<Artwork[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [lastQuery, setLastQuery] = useState('');
 
-  async function loadArtworks() {
+  async function loadArtworks(searchText: string = '') {
     setLoading(true);
     setError('');
+    setLastQuery(searchText);
 
     try {
-      const data = await searchArtworks();
+      const data = await searchArtworks(searchText);
       setArtworks(data);
     } catch {
-      setError('Unable to load artworks. Check your internet connection.');
+      setError(
+        'Unable to load artworks. Check your internet connection.'
+      );
     } finally {
       setLoading(false);
     }
@@ -35,6 +42,21 @@ export default function ExploreScreen() {
     loadArtworks();
   }, []);
 
+  function handleSearch() {
+    if (loading) return;
+
+    Keyboard.dismiss();
+    loadArtworks(query.trim());
+  }
+
+  function clearSearch() {
+    if (loading) return;
+
+    setQuery('');
+    Keyboard.dismiss();
+    loadArtworks();
+  }
+
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Pocket Gallery</Text>
@@ -43,54 +65,107 @@ export default function ExploreScreen() {
         Explore the Cleveland Museum of Art
       </Text>
 
+      <TextInput
+        style={styles.searchInput}
+        placeholder="Search artworks..."
+        placeholderTextColor="#666666"
+        value={query}
+        onChangeText={setQuery}
+        onSubmitEditing={handleSearch}
+        returnKeyType="search"
+        accessibilityLabel="Search museum artworks"
+      />
+
+      <View style={styles.searchRow}>
+        <TouchableOpacity
+          style={[
+            styles.button,
+            loading && styles.disabledButton,
+          ]}
+          onPress={handleSearch}
+          disabled={loading}
+          accessibilityRole="button"
+          accessibilityLabel="Search artworks"
+        >
+          <Text style={styles.buttonText}>Search</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.clearButton}
+          onPress={clearSearch}
+          disabled={loading}
+          accessibilityRole="button"
+          accessibilityLabel="Clear search"
+        >
+          <Text style={styles.clearButtonText}>Clear</Text>
+        </TouchableOpacity>
+      </View>
+
       {loading ? (
-        <ActivityIndicator size="large" color="#4169E1" />
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#4169E1" />
+
+          <Text style={styles.message}>
+            Loading artworks...
+          </Text>
+        </View>
       ) : error ? (
         <View>
           <Text style={styles.error}>{error}</Text>
 
           <TouchableOpacity
             style={styles.button}
-            onPress={loadArtworks}
+            onPress={() => loadArtworks(lastQuery)}
             accessibilityRole="button"
           >
             <Text style={styles.buttonText}>Try Again</Text>
           </TouchableOpacity>
         </View>
       ) : (
-        <FlatList
-          data={artworks}
-          keyExtractor={(item) => item.id.toString()}
-          numColumns={2}
-          ListEmptyComponent={
-            <Text>No artworks found.</Text>
-          }
-          renderItem={({ item }) => (
-            <View style={styles.card}>
-              {item.images?.web?.url ? (
-                <Image
-                  source={{ uri: item.images.web.url }}
-                  style={styles.image}
-                  accessible={true}
-                  accessibilityLabel={item.title}
-                />
-              ) : (
-                <View style={styles.image}>
-                  <Text>Image unavailable</Text>
-                </View>
-              )}
+        <>
+          <Text style={styles.resultsText}>
+            {lastQuery
+              ? `Results for "${lastQuery}"`
+              : 'Explore artworks'}
+          </Text>
 
-              <Text style={styles.artTitle}>
-                {item.title}
+          <FlatList
+            data={artworks}
+            keyExtractor={(item) => item.id.toString()}
+            numColumns={2}
+            keyboardShouldPersistTaps="handled"
+            ListEmptyComponent={
+              <Text style={styles.message}>
+                No artworks found. Try another search.
               </Text>
+            }
+            renderItem={({ item }) => (
+              <View style={styles.card}>
+                {item.images?.web?.url ? (
+                  <Image
+                    source={{ uri: item.images.web.url }}
+                    style={styles.image}
+                    accessible={true}
+                    accessibilityLabel={item.title}
+                  />
+                ) : (
+                  <View style={styles.image}>
+                    <Text>Image unavailable</Text>
+                  </View>
+                )}
 
-              <Text style={styles.artist}>
-                {item.creators?.[0]?.description ||
-                  'Unknown artist'}
-              </Text>
-            </View>
-          )}
-        />
+                <Text style={styles.artTitle}>
+                  {item.title}
+                </Text>
+
+                <Text style={styles.artist}>
+                  {item.creators?.[0]?.description ||
+                    'Unknown artist'}
+                </Text>
+              </View>
+            )}
+          />
+        </>
       )}
     </View>
   );
@@ -116,8 +191,69 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
 
+  searchInput: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#777777',
+    borderRadius: 10,
+    padding: 14,
+    fontSize: 18,
+    color: '#222222',
+    minHeight: 50,
+  },
+
+  searchRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 10,
+    marginBottom: 15,
+  },
+
+  button: {
+    flexGrow: 1,
+    backgroundColor: '#4169E1',
+    padding: 15,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 50,
+  },
+
+  buttonText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+
+  disabledButton: {
+    opacity: 0.5,
+  },
+
+  clearButton: {
+    backgroundColor: '#e5e5e5',
+    padding: 15,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 50,
+  },
+
+  clearButtonText: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#222222',
+  },
+
+  resultsText: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333333',
+    marginBottom: 10,
+  },
+
   card: {
     flex: 1,
+    maxWidth: '50%',
     margin: 6,
     padding: 8,
     backgroundColor: '#ffffff',
@@ -151,16 +287,15 @@ const styles = StyleSheet.create({
     marginBottom: 15,
   },
 
-  button: {
-    backgroundColor: '#4169E1',
-    padding: 15,
-    borderRadius: 10,
+  loadingContainer: {
+    paddingTop: 30,
     alignItems: 'center',
   },
 
-  buttonText: {
-    color: '#ffffff',
+  message: {
     fontSize: 16,
-    fontWeight: 'bold',
+    color: '#555555',
+    textAlign: 'center',
+    marginTop: 15,
   },
 });
