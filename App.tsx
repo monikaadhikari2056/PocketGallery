@@ -49,7 +49,10 @@ export default function App() {
       setLoading(false);
     } catch (error) {
       console.log(error);
-      Alert.alert('Error', 'Unable to load saved photos. Reload the app.');
+      Alert.alert(
+        'Error',
+        'Unable to load saved photos. Reload the app.'
+      );
     }
   };
 
@@ -63,7 +66,40 @@ export default function App() {
     setImages(photos);
   };
 
-  // Select and permanently copy photos
+  // Copy photos into permanent storage
+  const copyPhotos = async (
+    assets: ImagePicker.ImagePickerAsset[]
+  ) => {
+    const newImages: string[] = [];
+
+    for (const asset of assets) {
+      const extension =
+        asset.uri.split('?')[0]
+          .match(/\.([a-zA-Z0-9]+)$/)?.[1] || 'jpg';
+
+      const fileName =
+        Date.now().toString() +
+        '_' +
+        Math.random().toString(36).slice(2) +
+        '.' + extension;
+
+      const newPath = PHOTO_FOLDER + fileName;
+
+      await FileSystem.copyAsync({
+        from: asset.uri,
+        to: newPath,
+      });
+
+      newImages.push(fileName);
+    }
+
+    await savePhotos([
+      ...images,
+      ...newImages,
+    ]);
+  };
+
+  // Select photos from the phone gallery
   const pickImages = async () => {
     if (loading || busy) return;
 
@@ -79,36 +115,47 @@ export default function App() {
         });
 
       if (!result.canceled) {
-        const newImages: string[] = [];
-
-        for (const asset of result.assets) {
-          const extension =
-            asset.uri.split('?')[0].match(/\.([a-zA-Z0-9]+)$/)?.[1] || 'jpg';
-
-          const fileName =
-            Date.now().toString() +
-            '_' +
-            Math.random().toString(36).slice(2) +
-            '.' + extension;
-
-          const newPath = PHOTO_FOLDER + fileName;
-
-          await FileSystem.copyAsync({
-            from: asset.uri,
-            to: newPath,
-          });
-
-          newImages.push(fileName);
-        }
-
-        await savePhotos([
-          ...images,
-          ...newImages,
-        ]);
+        await copyPhotos(result.assets);
       }
     } catch (error) {
       console.log(error);
       Alert.alert('Error', 'Unable to save photos.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Take a photo using the phone camera
+  const takePhoto = async () => {
+    if (loading || busy) return;
+
+    setBusy(true);
+
+    try {
+      const permission =
+        await ImagePicker.requestCameraPermissionsAsync();
+
+      if (!permission.granted) {
+        Alert.alert(
+          'Permission Required',
+          'Please allow camera access to take photos.'
+        );
+        return;
+      }
+
+      const result =
+        await ImagePicker.launchCameraAsync({
+          mediaTypes: ['images'],
+          allowsEditing: false,
+          quality: 1,
+        });
+
+      if (!result.canceled) {
+        await copyPhotos(result.assets);
+      }
+    } catch (error) {
+      console.log(error);
+      Alert.alert('Error', 'Unable to take a photo.');
     } finally {
       setBusy(false);
     }
@@ -184,6 +231,19 @@ export default function App() {
       >
         <Text style={styles.buttonText}>
           + Add Photos
+        </Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[
+          styles.cameraButton,
+          (loading || busy) && { opacity: 0.5 },
+        ]}
+        onPress={takePhoto}
+        disabled={loading || busy}
+      >
+        <Text style={styles.buttonText}>
+          Take Photo
         </Text>
       </TouchableOpacity>
 
@@ -289,6 +349,14 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     marginTop: 25,
+  },
+
+  cameraButton: {
+    backgroundColor: '#16834A',
+    padding: 15,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginTop: 12,
   },
 
   buttonText: {
