@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
+
 import {
   View,
   Text,
@@ -32,6 +33,10 @@ type ExploreScreenProps = {
   highContrast?: boolean;
 };
 
+type SavedArtwork = Artwork & {
+  localImagePath?: string | null;
+};
+
 export default function ExploreScreen({
   largeText = false,
   highContrast = false,
@@ -52,11 +57,14 @@ export default function ExploreScreen({
   const [hasMore, setHasMore] = useState(true);
   const [offset, setOffset] = useState(0);
 
+  const requestController =
+    useRef<AbortController | null>(null);
+
   const [selectedArtwork, setSelectedArtwork] =
-    useState<Artwork | null>(null);
+    useState<SavedArtwork | null>(null);
 
   const [favourites, setFavourites] =
-    useState<Artwork[]>([]);
+    useState<SavedArtwork[]>([]);
 
   const [showFavourites, setShowFavourites] =
     useState(false);
@@ -67,7 +75,10 @@ export default function ExploreScreen({
   const [savingFavourite, setSavingFavourite] =
     useState(false);
 
-  // Convert an artwork to a database record
+  const [favouritesError, setFavouritesError] =
+    useState('');
+
+  // Convert an artwork into a database record
   function toRecord(artwork: Artwork) {
     return {
       id: artwork.id,
@@ -82,75 +93,139 @@ export default function ExploreScreen({
     };
   }
 
-  // Load saved favourites from SQLite
-  useEffect(() => {
-    async function loadFavourites() {
-      try {
-        const saved = await AsyncStorage.getItem(
-          FAVOURITES_KEY
-        );
+  // Read saved artworks from SQLite
+  async function refreshFavourites() {
+    const rows = await getFavourites();
 
-        // Migrate previously saved favourites
-        if (saved) {
-          const oldFavourites: Artwork[] =
-            JSON.parse(saved);
+    const savedArtworks: SavedArtwork[] = rows.map(
+      (row) => ({
+        ...(JSON.parse(row.artworkJson) as Artwork),
+        localImagePath: row.localImagePath,
+      })
+    );
 
-          for (const artwork of oldFavourites) {
-            await saveFavourite(toRecord(artwork));
-          }
+    setFavourites(savedArtworks);
 
-          await AsyncStorage.removeItem(
-            FAVOURITES_KEY
-          );
+    return savedArtworks;
+  }
+
+  // Load favourites and migrate old saved data
+  async function loadFavourites() {
+    setFavouritesReady(false);
+    setFavouritesError('');
+
+    try {
+      const saved = await AsyncStorage.getItem(
+        FAVOURITES_KEY
+      );
+
+      if (saved) {
+        const oldFavourites: Artwork[] =
+          JSON.parse(saved);
+
+        for (const artwork of oldFavourites) {
+          await saveFavourite(toRecord(artwork));
         }
 
-        const rows = await getFavourites();
-
-        setFavourites(
-          rows.map(
-            (row) =>
-              JSON.parse(row.artworkJson) as Artwork
-          )
-        );
-
-        setFavouritesReady(true);
-      } catch {
-        Alert.alert(
-          'Error',
-          'Unable to load favourites. Restart the app to try again.'
+        await AsyncStorage.removeItem(
+          FAVOURITES_KEY
         );
       }
-    }
 
+      await refreshFavourites();
+
+      setFavouritesReady(true);
+    } catch {
+      setFavouritesError(
+        'Unable to load favourites. Please try again.'
+      );
+    }
+  }
+
+  useEffect(() => {
     loadFavourites();
   }, []);
 
-  // Save or remove a favourite using SQLite
-  async function toggleFavourite(artwork: Artwork) {
+  // Save or remove a favourite
+  async function toggleFavourite(
+    artwork: SavedArtwork
+  ) {
     if (!favouritesReady || savingFavourite) return;
-
-    setSavingFavourite(true);
 
     const exists = favourites.some(
       (item) => item.id === artwork.id
     );
 
+    if (exists) {
+      Alert.alert(
+        'Remove Favourite',
+        'Do you want to remove this artwork from your favourites?',
+        [
+          {
+            text: 'Cancel',
+            style: 'cancel',
+          },
+          {
+            text: 'Remove',
+            style: 'destructive',
+            onPress: () => updateFavourite(artwork, true),
+          },
+        ]
+      );
+    } else {
+      await updateFavourite(artwork, false);
+    }
+  }
+
+  async function updateFavourite(
+    artwork: SavedArtwork,
+    remove: boolean
+  ) {
+    setSavingFavourite(true);
+
     try {
-      if (exists) {
+      if (remove) {
         await removeFavourite(artwork.id);
 
-        setFavourites((previous) =>
-          previous.filter(
-            (item) => item.id !== artwork.id
-          )
+        await refreshFavourites();
+
+        setSelectedArtwork((previous) =>
+          previous?.id === artwork.id
+            ? {
+                ...previous,
+                localImagePath: null,
+              }
+            : previous
+        );
+
+        Alert.alert(
+          'Removed',
+          'Artwork removed from favourites.'
         );
       } else {
         await saveFavourite(toRecord(artwork));
 
-        setFavourites((previous) => [
-          ...previous,
-          artwork,
-        ]);
+        const savedArtworks =
+          await refreshFavourites();
+
+        const savedArtwork = savedArtworks.find(
+          (item) => item.id === artwork.id
+        );
+
+        if (savedArtwork) {
+          setSelectedArtwork((previous) =>
+            previous?.id === artwork.id
+              ? savedArtwork
+              : previous
+          );
+        }
+
+        Alert.alert(
+          'Saved',
+          savedArtwork?.localImagePath
+            ? 'Artwork saved to favourites for offline viewing.'
+            : 'Artwork saved. Its image may require internet access.'
+        );
       }
     } catch {
       Alert.alert(
@@ -162,11 +237,18 @@ export default function ExploreScreen({
     }
   }
 
-  // Load artworks from the museum API
+  // Load artworks and cancel old API requests
   async function loadArtworks(
     searchText: string = ''
   ) {
+    requestController.current?.abort();
+
+    const controller = new AbortController();
+
+    requestController.current = controller;
+
     setLoading(true);
+    setLoadingMore(false);
     setError('');
     setMoreError('');
     setLastQuery(searchText);
@@ -177,24 +259,45 @@ export default function ExploreScreen({
       const data = await searchArtworks(
         searchText,
         0,
-        PAGE_SIZE
+        PAGE_SIZE,
+        controller.signal
       );
+
+      if (controller.signal.aborted) return;
 
       setArtworks(data);
       setOffset(data.length);
       setHasMore(data.length === PAGE_SIZE);
     } catch {
+      if (controller.signal.aborted) return;
+
       setError(
         'Unable to load artworks. Check your internet connection.'
       );
     } finally {
-      setLoading(false);
+      if (
+        requestController.current === controller
+      ) {
+        requestController.current = null;
+        setLoading(false);
+      }
     }
   }
 
   // Load more artworks
   async function loadMoreArtworks() {
-    if (loading || loadingMore || !hasMore) return;
+    if (
+      loading ||
+      loadingMore ||
+      !hasMore ||
+      requestController.current
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    requestController.current = controller;
 
     setLoadingMore(true);
     setMoreError('');
@@ -203,8 +306,11 @@ export default function ExploreScreen({
       const data = await searchArtworks(
         lastQuery,
         offset,
-        PAGE_SIZE
+        PAGE_SIZE,
+        controller.signal
       );
+
+      if (controller.signal.aborted) return;
 
       setArtworks((previous) => {
         const existingIds = new Set(
@@ -225,66 +331,123 @@ export default function ExploreScreen({
 
       setHasMore(data.length === PAGE_SIZE);
     } catch {
+      if (controller.signal.aborted) return;
+
       setMoreError(
         'Unable to load more artworks. Please try again.'
       );
     } finally {
-      setLoadingMore(false);
+      if (
+        requestController.current === controller
+      ) {
+        requestController.current = null;
+        setLoadingMore(false);
+      }
     }
   }
 
+  // Load initial artworks
   useEffect(() => {
     loadArtworks();
+
+    return () => {
+      requestController.current?.abort();
+      requestController.current = null;
+    };
   }, []);
 
   // Search artworks
   function handleSearch() {
-    if (loading || loadingMore) return;
-
     Keyboard.dismiss();
+
     loadArtworks(query.trim());
   }
 
   // Clear the search
   function clearSearch() {
-    if (loading || loadingMore) return;
-
     setQuery('');
+
     Keyboard.dismiss();
+
     loadArtworks();
+  }
+
+  // Use local images when available
+  function getImageUri(artwork: SavedArtwork) {
+    return (
+      artwork.localImagePath ||
+      artwork.images?.web?.url ||
+      null
+    );
+  }
+
+  // Display artwork image or fallback message
+  function ArtworkImage({
+    artwork,
+    details = false,
+  }: {
+    artwork: SavedArtwork;
+    details?: boolean;
+  }) {
+    const uri = getImageUri(artwork);
+
+    const [imageError, setImageError] =
+      useState(false);
+
+    useEffect(() => {
+      setImageError(false);
+    }, [uri]);
+
+    const imageStyle = details
+      ? styles.detailsImage
+      : styles.image;
+
+    if (!uri || imageError) {
+      return (
+        <View
+          style={[
+            imageStyle,
+            styles.imagePlaceholder,
+          ]}
+        >
+          <Text style={styles.message}>
+            Image unavailable
+          </Text>
+        </View>
+      );
+    }
+
+    return (
+      <Image
+        source={{ uri }}
+        style={imageStyle}
+        resizeMode={details ? 'contain' : 'cover'}
+        accessible={true}
+        accessibilityLabel={artwork.title}
+        onError={() => setImageError(true)}
+      />
+    );
   }
 
   // Display an artwork card
   function renderArtwork({
     item,
   }: {
-    item: Artwork;
+    item: SavedArtwork;
   }) {
     return (
       <TouchableOpacity
         style={styles.card}
         onPress={() => setSelectedArtwork(item)}
         accessibilityRole="button"
-        accessibilityLabel={`View details of ${item.title}`}
+        accessibilityLabel={
+          `View details of ${item.title}`
+        }
       >
-        {item.images?.web?.url ? (
-          <Image
-            source={{
-              uri: item.images.web.url,
-            }}
-            style={styles.image}
-            accessibilityLabel={item.title}
-          />
-        ) : (
-          <View style={styles.image}>
-            <Text style={styles.message}>
-              Image unavailable
-            </Text>
-          </View>
-        )}
+        <ArtworkImage artwork={item} />
 
         <Text style={styles.artTitle}>
-          {item.title}
+          {item.title || 'Untitled artwork'}
         </Text>
 
         <Text style={styles.artist}>
@@ -309,9 +472,17 @@ export default function ExploreScreen({
         style={styles.favouriteButton}
         onPress={() => {
           Keyboard.dismiss();
-          setShowFavourites(!showFavourites);
+
+          setShowFavourites(
+            (previous) => !previous
+          );
         }}
         accessibilityRole="button"
+        accessibilityLabel={
+          showFavourites
+            ? 'Return to Explore Art'
+            : 'Open saved favourites'
+        }
       >
         <Text style={styles.buttonText}>
           {showFavourites
@@ -321,22 +492,50 @@ export default function ExploreScreen({
       </TouchableOpacity>
 
       {showFavourites ? (
-        <FlatList
-          data={favourites}
-          keyExtractor={(item) =>
-            item.id.toString()
-          }
-          numColumns={2}
-          showsVerticalScrollIndicator={false}
-          ListEmptyComponent={
-            <Text style={styles.message}>
-              {favouritesReady
-                ? 'No favourites yet. Open an artwork to save it.'
-                : 'Favourites unavailable or loading.'}
+        favouritesError ? (
+          <View>
+            <Text style={styles.error}>
+              {favouritesError}
             </Text>
-          }
-          renderItem={renderArtwork}
-        />
+
+            <TouchableOpacity
+              style={styles.button}
+              onPress={loadFavourites}
+              accessibilityRole="button"
+            >
+              <Text style={styles.buttonText}>
+                Try Again
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : !favouritesReady ? (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator
+              size="large"
+              color={accentColor}
+            />
+
+            <Text style={styles.message}>
+              Loading favourites...
+            </Text>
+          </View>
+        ) : (
+          <FlatList
+            data={favourites}
+            keyExtractor={(item) =>
+              item.id.toString()
+            }
+            numColumns={2}
+            showsVerticalScrollIndicator={false}
+            ListEmptyComponent={
+              <Text style={styles.message}>
+                No favourites yet. Open an artwork
+                to save it.
+              </Text>
+            }
+            renderItem={renderArtwork}
+          />
+        )
       ) : (
         <>
           <TextInput
@@ -356,13 +555,8 @@ export default function ExploreScreen({
 
           <View style={styles.searchRow}>
             <TouchableOpacity
-              style={[
-                styles.button,
-                (loading || loadingMore) &&
-                  styles.disabledButton,
-              ]}
+              style={styles.button}
               onPress={handleSearch}
-              disabled={loading || loadingMore}
               accessibilityRole="button"
               accessibilityLabel="Search artworks"
             >
@@ -374,7 +568,6 @@ export default function ExploreScreen({
             <TouchableOpacity
               style={styles.clearButton}
               onPress={clearSearch}
-              disabled={loading || loadingMore}
               accessibilityRole="button"
               accessibilityLabel="Clear search"
             >
@@ -448,10 +641,16 @@ export default function ExploreScreen({
                       ) : null}
 
                       {loadingMore ? (
-                        <ActivityIndicator
-                          size="large"
-                          color={accentColor}
-                        />
+                        <>
+                          <ActivityIndicator
+                            size="large"
+                            color={accentColor}
+                          />
+
+                          <Text style={styles.message}>
+                            Loading more artworks...
+                          </Text>
+                        </>
                       ) : hasMore ? (
                         <TouchableOpacity
                           style={styles.button}
@@ -462,7 +661,9 @@ export default function ExploreScreen({
                           <Text
                             style={styles.buttonText}
                           >
-                            Load More
+                            {moreError
+                              ? 'Try Again'
+                              : 'Load More'}
                           </Text>
                         </TouchableOpacity>
                       ) : (
@@ -514,28 +715,14 @@ export default function ExploreScreen({
                 styles.detailsContent
               }
             >
-              {selectedArtwork.images?.web?.url ? (
-                <Image
-                  source={{
-                    uri: selectedArtwork.images.web.url,
-                  }}
-                  style={styles.detailsImage}
-                  resizeMode="contain"
-                  accessible={true}
-                  accessibilityLabel={
-                    selectedArtwork.title
-                  }
-                />
-              ) : (
-                <View style={styles.detailsImage}>
-                  <Text style={styles.message}>
-                    Image unavailable
-                  </Text>
-                </View>
-              )}
+              <ArtworkImage
+                artwork={selectedArtwork}
+                details={true}
+              />
 
               <Text style={styles.detailsTitle}>
-                {selectedArtwork.title}
+                {selectedArtwork.title ||
+                  'Untitled artwork'}
               </Text>
 
               <Text style={styles.detailsLabel}>
@@ -585,10 +772,18 @@ export default function ExploreScreen({
                   toggleFavourite(selectedArtwork)
                 }
                 accessibilityRole="button"
+                accessibilityLabel={
+                  favourites.some(
+                    (item) =>
+                      item.id === selectedArtwork.id
+                  )
+                    ? 'Remove from favourites'
+                    : 'Save to favourites'
+                }
               >
                 <Text style={styles.buttonText}>
                   {savingFavourite
-                    ? 'Saving...'
+                    ? 'Please wait...'
                     : favourites.some(
                         (item) =>
                           item.id === selectedArtwork.id
@@ -597,6 +792,12 @@ export default function ExploreScreen({
                     : '♡ Save to Favourites'}
                 </Text>
               </TouchableOpacity>
+
+              {selectedArtwork.localImagePath ? (
+                <Text style={styles.message}>
+                  Saved for offline viewing
+                </Text>
+              ) : null}
 
               <Text style={styles.sourceText}>
                 Source: Cleveland Museum of Art
@@ -609,7 +810,7 @@ export default function ExploreScreen({
   );
 }
 
-// Accessibility styles
+// Accessibility and visual styles
 function createStyles(
   largeText: boolean,
   highContrast: boolean
@@ -744,6 +945,12 @@ function createStyles(
         ? '#444444'
         : '#dddddd',
       resizeMode: 'cover',
+    },
+
+    imagePlaceholder: {
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 10,
     },
 
     artTitle: {

@@ -1,4 +1,3 @@
-
 const BASE_URL =
   'https://openaccess-api.clevelandart.org/api/artworks';
 
@@ -23,13 +22,16 @@ export interface Artwork {
 export async function searchArtworks(
   query: string = '',
   skip: number = 0,
-  limit: number = 20
+  limit: number = 20,
+  signal?: AbortSignal
 ): Promise<Artwork[]> {
   const url =
     `${BASE_URL}/?q=${encodeURIComponent(query)}` +
     `&has_image=1&limit=${limit}&skip=${skip}`;
 
-  const response = await fetch(url);
+  const response = await fetch(url, {
+    signal,
+  });
 
   if (!response.ok) {
     throw new Error('Unable to load artworks.');
