@@ -12,11 +12,14 @@ import {
   Keyboard,
   Modal,
   ScrollView,
+  Alert,
 } from 'react-native';
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Artwork, searchArtworks } from '../services/artApi';
 
 const PAGE_SIZE = 20;
+const FAVOURITES_KEY = 'PocketGalleryFavourites';
 
 export default function ExploreScreen() {
   const [artworks, setArtworks] = useState<Artwork[]>([]);
@@ -32,6 +35,76 @@ export default function ExploreScreen() {
   const [selectedArtwork, setSelectedArtwork] =
     useState<Artwork | null>(null);
 
+  const [favourites, setFavourites] =
+    useState<Artwork[]>([]);
+
+  const [showFavourites, setShowFavourites] =
+    useState(false);
+
+  const [favouritesReady, setFavouritesReady] =
+    useState(false);
+
+  const [savingFavourite, setSavingFavourite] =
+    useState(false);
+
+  // Load saved favourites
+  useEffect(() => {
+    async function loadFavourites() {
+      try {
+        const saved = await AsyncStorage.getItem(
+          FAVOURITES_KEY
+        );
+
+        if (saved) {
+          setFavourites(JSON.parse(saved));
+        }
+
+        setFavouritesReady(true);
+      } catch {
+        Alert.alert(
+          'Error',
+          'Unable to load favourites. Restart the app to try again.'
+        );
+      }
+    }
+
+    loadFavourites();
+  }, []);
+
+  // Save or remove a favourite artwork
+  async function toggleFavourite(artwork: Artwork) {
+    if (!favouritesReady || savingFavourite) return;
+
+    setSavingFavourite(true);
+
+    const exists = favourites.some(
+      (item) => item.id === artwork.id
+    );
+
+    const updated = exists
+      ? favourites.filter(
+          (item) => item.id !== artwork.id
+        )
+      : [...favourites, artwork];
+
+    try {
+      await AsyncStorage.setItem(
+        FAVOURITES_KEY,
+        JSON.stringify(updated)
+      );
+
+      setFavourites(updated);
+    } catch {
+      Alert.alert(
+        'Error',
+        'Unable to save favourites. Please try again.'
+      );
+    } finally {
+      setSavingFavourite(false);
+    }
+  }
+
+  // Load artworks from the museum API
   async function loadArtworks(searchText: string = '') {
     setLoading(true);
     setError('');
@@ -59,6 +132,7 @@ export default function ExploreScreen() {
     }
   }
 
+  // Load more artworks
   async function loadMoreArtworks() {
     if (loading || loadingMore || !hasMore) return;
 
@@ -100,6 +174,7 @@ export default function ExploreScreen() {
     loadArtworks();
   }, []);
 
+  // Search artworks
   function handleSearch() {
     if (loading || loadingMore) return;
 
@@ -107,6 +182,7 @@ export default function ExploreScreen() {
     loadArtworks(query.trim());
   }
 
+  // Clear the search
   function clearSearch() {
     if (loading || loadingMore) return;
 
@@ -125,162 +201,233 @@ export default function ExploreScreen() {
         Explore the Cleveland Museum of Art
       </Text>
 
-      <TextInput
-        style={styles.searchInput}
-        placeholder="Search artworks..."
-        placeholderTextColor="#666666"
-        value={query}
-        onChangeText={setQuery}
-        onSubmitEditing={handleSearch}
-        returnKeyType="search"
-        accessibilityLabel="Search museum artworks"
-      />
+      <TouchableOpacity
+        style={styles.favouriteButton}
+        onPress={() =>
+          setShowFavourites(!showFavourites)
+        }
+        accessibilityRole="button"
+      >
+        <Text style={styles.buttonText}>
+          {showFavourites
+            ? '← Explore Art'
+            : `♡ Favourites (${favourites.length})`}
+        </Text>
+      </TouchableOpacity>
 
-      <View style={styles.searchRow}>
-        <TouchableOpacity
-          style={[
-            styles.button,
-            (loading || loadingMore) &&
-              styles.disabledButton,
-          ]}
-          onPress={handleSearch}
-          disabled={loading || loadingMore}
-          accessibilityRole="button"
-          accessibilityLabel="Search artworks"
-        >
-          <Text style={styles.buttonText}>
-            Search
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.clearButton}
-          onPress={clearSearch}
-          disabled={loading || loadingMore}
-          accessibilityRole="button"
-          accessibilityLabel="Clear search"
-        >
-          <Text style={styles.clearButtonText}>
-            Clear
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {loading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator
-            size="large"
-            color="#4169E1"
-          />
-
-          <Text style={styles.message}>
-            Loading artworks...
-          </Text>
-        </View>
-      ) : error ? (
-        <View>
-          <Text style={styles.error}>
-            {error}
-          </Text>
-
-          <TouchableOpacity
-            style={styles.button}
-            onPress={() => loadArtworks(lastQuery)}
-            accessibilityRole="button"
-          >
-            <Text style={styles.buttonText}>
-              Try Again
+      {showFavourites ? (
+        <FlatList
+          data={favourites}
+          keyExtractor={(item) =>
+            item.id.toString()
+          }
+          numColumns={2}
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={
+            <Text style={styles.message}>
+              {favouritesReady
+                ? 'No favourites yet. Open an artwork to save it.'
+                : 'Favourites unavailable or loading.'}
             </Text>
-          </TouchableOpacity>
-        </View>
+          }
+          renderItem={({ item }) => (
+            <TouchableOpacity
+              style={styles.card}
+              onPress={() =>
+                setSelectedArtwork(item)
+              }
+              accessibilityRole="button"
+              accessibilityLabel={`View details of ${item.title}`}
+            >
+              {item.images?.web?.url ? (
+                <Image
+                  source={{
+                    uri: item.images.web.url,
+                  }}
+                  style={styles.image}
+                  accessibilityLabel={item.title}
+                />
+              ) : (
+                <View style={styles.image}>
+                  <Text>Image unavailable</Text>
+                </View>
+              )}
+
+              <Text style={styles.artTitle}>
+                {item.title}
+              </Text>
+
+              <Text style={styles.artist}>
+                {item.creators?.[0]?.description ||
+                  'Unknown artist'}
+              </Text>
+            </TouchableOpacity>
+          )}
+        />
       ) : (
         <>
-          <Text style={styles.resultsText}>
-            {lastQuery
-              ? `Results for "${lastQuery}"`
-              : 'Explore artworks'}
-            {' - '}
-            {artworks.length} artworks
-          </Text>
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search artworks..."
+            placeholderTextColor="#666666"
+            value={query}
+            onChangeText={setQuery}
+            onSubmitEditing={handleSearch}
+            returnKeyType="search"
+            accessibilityLabel="Search museum artworks"
+          />
 
-          <FlatList
-            data={artworks}
-            keyExtractor={(item) =>
-              item.id.toString()
-            }
-            numColumns={2}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            ListEmptyComponent={
-              <Text style={styles.message}>
-                No artworks found. Try another search.
+          <View style={styles.searchRow}>
+            <TouchableOpacity
+              style={[
+                styles.button,
+                (loading || loadingMore) &&
+                  styles.disabledButton,
+              ]}
+              onPress={handleSearch}
+              disabled={loading || loadingMore}
+              accessibilityRole="button"
+              accessibilityLabel="Search artworks"
+            >
+              <Text style={styles.buttonText}>
+                Search
               </Text>
-            }
-            renderItem={({ item }) => (
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.clearButton}
+              onPress={clearSearch}
+              disabled={loading || loadingMore}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+            >
+              <Text style={styles.clearButtonText}>
+                Clear
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {loading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator
+                size="large"
+                color="#4169E1"
+              />
+
+              <Text style={styles.message}>
+                Loading artworks...
+              </Text>
+            </View>
+          ) : error ? (
+            <View>
+              <Text style={styles.error}>
+                {error}
+              </Text>
+
               <TouchableOpacity
-                style={styles.card}
-                onPress={() => setSelectedArtwork(item)}
+                style={styles.button}
+                onPress={() =>
+                  loadArtworks(lastQuery)
+                }
                 accessibilityRole="button"
-                accessibilityLabel={`View details of ${item.title}`}
               >
-                {item.images?.web?.url ? (
-                  <Image
-                    source={{
-                      uri: item.images.web.url,
-                    }}
-                    style={styles.image}
-                    accessibilityLabel={item.title}
-                  />
-                ) : (
-                  <View style={styles.image}>
-                    <Text>Image unavailable</Text>
-                  </View>
-                )}
-
-                <Text style={styles.artTitle}>
-                  {item.title}
-                </Text>
-
-                <Text style={styles.artist}>
-                  {item.creators?.[0]?.description ||
-                    'Unknown artist'}
+                <Text style={styles.buttonText}>
+                  Try Again
                 </Text>
               </TouchableOpacity>
-            )}
-            ListFooterComponent={
-              artworks.length > 0 ? (
-                <View style={styles.footer}>
-                  {moreError ? (
-                    <Text style={styles.error}>
-                      {moreError}
-                    </Text>
-                  ) : null}
+            </View>
+          ) : (
+            <>
+              <Text style={styles.resultsText}>
+                {lastQuery
+                  ? `Results for "${lastQuery}"`
+                  : 'Explore artworks'}
+                {' - '}
+                {artworks.length} artworks
+              </Text>
 
-                  {loadingMore ? (
-                    <ActivityIndicator
-                      size="large"
-                      color="#4169E1"
-                    />
-                  ) : hasMore ? (
-                    <TouchableOpacity
-                      style={styles.button}
-                      onPress={loadMoreArtworks}
-                      accessibilityRole="button"
-                      accessibilityLabel="Load more artworks"
-                    >
-                      <Text style={styles.buttonText}>
-                        Load More
-                      </Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <Text style={styles.message}>
-                      No more artworks.
+              <FlatList
+                data={artworks}
+                keyExtractor={(item) =>
+                  item.id.toString()
+                }
+                numColumns={2}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                ListEmptyComponent={
+                  <Text style={styles.message}>
+                    No artworks found. Try another search.
+                  </Text>
+                }
+                renderItem={({ item }) => (
+                  <TouchableOpacity
+                    style={styles.card}
+                    onPress={() =>
+                      setSelectedArtwork(item)
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={`View details of ${item.title}`}
+                  >
+                    {item.images?.web?.url ? (
+                      <Image
+                        source={{
+                          uri: item.images.web.url,
+                        }}
+                        style={styles.image}
+                        accessibilityLabel={item.title}
+                      />
+                    ) : (
+                      <View style={styles.image}>
+                        <Text>Image unavailable</Text>
+                      </View>
+                    )}
+
+                    <Text style={styles.artTitle}>
+                      {item.title}
                     </Text>
-                  )}
-                </View>
-              ) : undefined
-            }
-          />
+
+                    <Text style={styles.artist}>
+                      {item.creators?.[0]?.description ||
+                        'Unknown artist'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+                ListFooterComponent={
+                  artworks.length > 0 ? (
+                    <View style={styles.footer}>
+                      {moreError ? (
+                        <Text style={styles.error}>
+                          {moreError}
+                        </Text>
+                      ) : null}
+
+                      {loadingMore ? (
+                        <ActivityIndicator
+                          size="large"
+                          color="#4169E1"
+                        />
+                      ) : hasMore ? (
+                        <TouchableOpacity
+                          style={styles.button}
+                          onPress={loadMoreArtworks}
+                          accessibilityRole="button"
+                          accessibilityLabel="Load more artworks"
+                        >
+                          <Text style={styles.buttonText}>
+                            Load More
+                          </Text>
+                        </TouchableOpacity>
+                      ) : (
+                        <Text style={styles.message}>
+                          No more artworks.
+                        </Text>
+                      )}
+                    </View>
+                  ) : undefined
+                }
+              />
+            </>
+          )}
         </>
       )}
 
@@ -288,13 +435,17 @@ export default function ExploreScreen() {
         visible={selectedArtwork !== null}
         animationType="slide"
         presentationStyle="fullScreen"
-        onRequestClose={() => setSelectedArtwork(null)}
+        onRequestClose={() =>
+          setSelectedArtwork(null)
+        }
       >
         <View style={styles.detailsContainer}>
           <View style={styles.detailsHeader}>
             <TouchableOpacity
               style={styles.backButton}
-              onPress={() => setSelectedArtwork(null)}
+              onPress={() =>
+                setSelectedArtwork(null)
+              }
               accessibilityRole="button"
               accessibilityLabel="Go back to artworks"
             >
@@ -311,7 +462,9 @@ export default function ExploreScreen() {
           {selectedArtwork && (
             <ScrollView
               showsVerticalScrollIndicator={false}
-              contentContainerStyle={styles.detailsContent}
+              contentContainerStyle={
+                styles.detailsContent
+              }
             >
               {selectedArtwork.images?.web?.url ? (
                 <Image
@@ -321,7 +474,9 @@ export default function ExploreScreen() {
                   style={styles.detailsImage}
                   resizeMode="contain"
                   accessible={true}
-                  accessibilityLabel={selectedArtwork.title}
+                  accessibilityLabel={
+                    selectedArtwork.title
+                  }
                 />
               ) : (
                 <View style={styles.detailsImage}>
@@ -341,7 +496,9 @@ export default function ExploreScreen() {
 
               <Text style={styles.detailsText}>
                 {selectedArtwork.creators
-                  ?.map((creator) => creator.description)
+                  ?.map(
+                    (creator) => creator.description
+                  )
                   .join(', ') || 'Unknown artist'}
               </Text>
 
@@ -364,6 +521,33 @@ export default function ExploreScreen() {
                   .trim() ||
                   'No description available.'}
               </Text>
+
+              <TouchableOpacity
+                style={[
+                  styles.favouriteButton,
+                  (!favouritesReady ||
+                    savingFavourite) &&
+                    styles.disabledButton,
+                ]}
+                disabled={
+                  !favouritesReady || savingFavourite
+                }
+                onPress={() =>
+                  toggleFavourite(selectedArtwork)
+                }
+                accessibilityRole="button"
+              >
+                <Text style={styles.buttonText}>
+                  {savingFavourite
+                    ? 'Saving...'
+                    : favourites.some(
+                        (item) =>
+                          item.id === selectedArtwork.id
+                      )
+                    ? '♥ Remove from Favourites'
+                    : '♡ Save to Favourites'}
+                </Text>
+              </TouchableOpacity>
 
               <Text style={styles.sourceText}>
                 Source: Cleveland Museum of Art
@@ -567,6 +751,16 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#555555',
     lineHeight: 24,
+  },
+
+  favouriteButton: {
+    backgroundColor: '#4169E1',
+    padding: 15,
+    borderRadius: 10,
+    alignItems: 'center',
+    marginBottom: 12,
+    marginTop: 10,
+    minHeight: 50,
   },
 
   sourceText: {
