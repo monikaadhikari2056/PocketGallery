@@ -18,11 +18,11 @@ import PersonalGallery from './PersonalGallery';
 
 const SETTINGS_KEY = 'PocketGallerySettings';
 
+type Screen = 'explore' | 'gallery' | 'settings';
+
 export default function App() {
   const [activeScreen, setActiveScreen] =
-    useState<'explore' | 'gallery' | 'settings'>(
-      'explore'
-    );
+    useState<Screen>('explore');
 
   const [largeText, setLargeText] = useState(false);
   const [highContrast, setHighContrast] = useState(false);
@@ -33,9 +33,7 @@ export default function App() {
   useEffect(() => {
     async function loadSettings() {
       try {
-        const saved = await AsyncStorage.getItem(
-          SETTINGS_KEY
-        );
+        const saved = await AsyncStorage.getItem(SETTINGS_KEY);
 
         if (saved) {
           const settings = JSON.parse(saved);
@@ -43,13 +41,13 @@ export default function App() {
           setLargeText(settings.largeText === true);
           setHighContrast(settings.highContrast === true);
         }
-
-        setSettingsReady(true);
       } catch {
         Alert.alert(
-          'Error',
-          'Unable to load settings. Please restart the app.'
+          'Settings error',
+          'Unable to load saved settings. Default settings will be used.'
         );
+      } finally {
+        setSettingsReady(true);
       }
     }
 
@@ -78,8 +76,8 @@ export default function App() {
       setHighContrast(newHighContrast);
     } catch {
       Alert.alert(
-        'Error',
-        'Unable to save settings.'
+        'Settings error',
+        'Unable to save settings. Please try again.'
       );
     } finally {
       setSavingSettings(false);
@@ -88,23 +86,49 @@ export default function App() {
 
   const backgroundColor = highContrast
     ? '#000000'
-    : '#f5f5f5';
+    : '#F5F5F5';
 
   const textColor = highContrast
-    ? '#ffffff'
+    ? '#FFFFFF'
     : '#222222';
 
   const cardColor = highContrast
     ? '#222222'
-    : '#ffffff';
+    : '#FFFFFF';
 
   const activeColor = highContrast
-    ? '#ffff00'
+    ? '#FFFF00'
     : '#4169E1';
 
   const activeTextColor = highContrast
     ? '#000000'
-    : '#ffffff';
+    : '#FFFFFF';
+
+  const inactiveColor = highContrast
+    ? '#333333'
+    : '#EEEEEE';
+
+  const tabs: {
+    id: Screen;
+    title: string;
+    label: string;
+  }[] = [
+    {
+      id: 'explore',
+      title: 'Explore Art',
+      label: 'Explore museum artworks',
+    },
+    {
+      id: 'gallery',
+      title: 'My Gallery',
+      label: 'My personal gallery',
+    },
+    {
+      id: 'settings',
+      title: 'Settings',
+      label: 'Accessibility settings',
+    },
+  ];
 
   return (
     <View
@@ -118,24 +142,35 @@ export default function App() {
       />
 
       <View style={styles.content}>
-        {activeScreen === 'explore' ? (
+
+        {/* Explore museum artworks */}
+
+        {activeScreen === 'explore' && (
           <ExploreScreen
             largeText={largeText}
             highContrast={highContrast}
           />
-        ) : activeScreen === 'gallery' ? (
-          
+        )}
+
+        {/* Personal gallery */}
+
+        {activeScreen === 'gallery' && (
           <PersonalGallery
-  largeText={largeText}
-  highContrast={highContrast}
-/>
- 
-        ) : (
+            largeText={largeText}
+            highContrast={highContrast}
+          />
+        )}
+
+        {/* Settings screen */}
+
+        {activeScreen === 'settings' && (
           <ScrollView
             style={styles.settingsContainer}
+            contentContainerStyle={styles.settingsContent}
             showsVerticalScrollIndicator={false}
           >
             <Text
+              accessibilityRole="header"
               style={[
                 styles.settingsTitle,
                 {
@@ -166,6 +201,7 @@ export default function App() {
               ]}
             >
               <Text
+                accessibilityRole="header"
                 style={[
                   styles.sectionTitle,
                   {
@@ -176,6 +212,8 @@ export default function App() {
               >
                 Accessibility
               </Text>
+
+              {/* Large text setting */}
 
               <View style={styles.settingRow}>
                 <View style={styles.settingText}>
@@ -206,22 +244,23 @@ export default function App() {
 
                 <Switch
                   value={largeText}
-                  disabled={
-                    !settingsReady || savingSettings
-                  }
+                  disabled={!settingsReady || savingSettings}
                   onValueChange={(value) =>
                     saveSettings(value, highContrast)
                   }
                   accessibilityLabel="Large text"
+                  accessibilityHint="Changes the size of text"
                   accessibilityRole="switch"
                   trackColor={{
                     false: '#999999',
-                    true: '#4169E1',
+                    true: activeColor,
                   }}
                 />
               </View>
 
               <View style={styles.separator} />
+
+              {/* High contrast setting */}
 
               <View style={styles.settingRow}>
                 <View style={styles.settingText}>
@@ -252,21 +291,37 @@ export default function App() {
 
                 <Switch
                   value={highContrast}
-                  disabled={
-                    !settingsReady || savingSettings
-                  }
+                  disabled={!settingsReady || savingSettings}
                   onValueChange={(value) =>
                     saveSettings(largeText, value)
                   }
                   accessibilityLabel="High contrast"
+                  accessibilityHint="Improves colour contrast"
                   accessibilityRole="switch"
                   trackColor={{
                     false: '#999999',
-                    true: '#4169E1',
+                    true: activeColor,
                   }}
                 />
               </View>
             </View>
+
+            {/* Settings feedback */}
+
+            {savingSettings && (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={{
+                  color: textColor,
+                  fontSize: largeText ? 18 : 14,
+                  marginBottom: 15,
+                }}
+              >
+                Saving settings...
+              </Text>
+            )}
+
+            {/* About application */}
 
             <View
               style={[
@@ -275,6 +330,7 @@ export default function App() {
               ]}
             >
               <Text
+                accessibilityRole="header"
                 style={[
                   styles.sectionTitle,
                   {
@@ -295,9 +351,9 @@ export default function App() {
                   },
                 ]}
               >
-                PocketGallery allows users to manage
-                personal photos and explore museum
-                artworks.
+                PocketGallery allows users to explore artworks
+                from the Cleveland Museum of Art and manage
+                their personal photo gallery.
               </Text>
 
               <Text
@@ -309,21 +365,31 @@ export default function App() {
                   },
                 ]}
               >
+                Developed using React Native and Expo.
+              </Text>
+
+              <Text
+                style={{
+                  color: textColor,
+                  fontSize: largeText ? 18 : 14,
+                }}
+              >
                 Version 1.0
               </Text>
             </View>
 
+            {/* Reset settings */}
+
             <TouchableOpacity
               style={[
                 styles.resetButton,
-                { backgroundColor: activeColor },
+                {
+                  backgroundColor: activeColor,
+                  opacity: savingSettings ? 0.6 : 1,
+                },
               ]}
-              disabled={
-                !settingsReady || savingSettings
-              }
-              onPress={() =>
-                saveSettings(false, false)
-              }
+              disabled={!settingsReady || savingSettings}
+              onPress={() => saveSettings(false, false)}
               accessibilityRole="button"
               accessibilityLabel="Reset accessibility settings"
             >
@@ -343,121 +409,54 @@ export default function App() {
         )}
       </View>
 
+      {/* Bottom navigation */}
+
       <View
         style={[
           styles.navigation,
           {
             backgroundColor: cardColor,
             borderTopColor: highContrast
-              ? '#ffffff'
-              : '#dddddd',
+              ? '#FFFFFF'
+              : '#DDDDDD',
           },
         ]}
       >
-        <TouchableOpacity
-          style={[
-            styles.tab,
-            {
-              backgroundColor:
-                activeScreen === 'explore'
-                  ? activeColor
-                  : highContrast
-                  ? '#333333'
-                  : '#eeeeee',
-            },
-          ]}
-          onPress={() => setActiveScreen('explore')}
-          accessibilityRole="tab"
-          accessibilityLabel="Explore museum artworks"
-          accessibilityState={{
-            selected: activeScreen === 'explore',
-          }}
-        >
-          <Text
-            style={[
-              styles.tabText,
-              {
-                color:
-                  activeScreen === 'explore'
-                    ? activeTextColor
-                    : textColor,
-                fontSize: largeText ? 18 : 16,
-              },
-            ]}
-          >
-            Explore Art
-          </Text>
-        </TouchableOpacity>
+        {tabs.map((tab) => {
+          const selected = activeScreen === tab.id;
 
-        <TouchableOpacity
-          style={[
-            styles.tab,
-            {
-              backgroundColor:
-                activeScreen === 'gallery'
-                  ? activeColor
-                  : highContrast
-                  ? '#333333'
-                  : '#eeeeee',
-            },
-          ]}
-          onPress={() => setActiveScreen('gallery')}
-          accessibilityRole="tab"
-          accessibilityLabel="My personal gallery"
-          accessibilityState={{
-            selected: activeScreen === 'gallery',
-          }}
-        >
-          <Text
-            style={[
-              styles.tabText,
-              {
-                color:
-                  activeScreen === 'gallery'
-                    ? activeTextColor
-                    : textColor,
-                fontSize: largeText ? 18 : 16,
-              },
-            ]}
-          >
-            My Gallery
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[
-            styles.tab,
-            {
-              backgroundColor:
-                activeScreen === 'settings'
-                  ? activeColor
-                  : highContrast
-                  ? '#333333'
-                  : '#eeeeee',
-            },
-          ]}
-          onPress={() => setActiveScreen('settings')}
-          accessibilityRole="tab"
-          accessibilityLabel="Settings"
-          accessibilityState={{
-            selected: activeScreen === 'settings',
-          }}
-        >
-          <Text
-            style={[
-              styles.tabText,
-              {
-                color:
-                  activeScreen === 'settings'
-                    ? activeTextColor
-                    : textColor,
-                fontSize: largeText ? 18 : 16,
-              },
-            ]}
-          >
-            Settings
-          </Text>
-        </TouchableOpacity>
+          return (
+            <TouchableOpacity
+              key={tab.id}
+              style={[
+                styles.tab,
+                {
+                  backgroundColor: selected
+                    ? activeColor
+                    : inactiveColor,
+                },
+              ]}
+              onPress={() => setActiveScreen(tab.id)}
+              accessibilityRole="tab"
+              accessibilityLabel={tab.label}
+              accessibilityState={{ selected }}
+            >
+              <Text
+                style={[
+                  styles.tabText,
+                  {
+                    color: selected
+                      ? activeTextColor
+                      : textColor,
+                    fontSize: largeText ? 18 : 16,
+                  },
+                ]}
+              >
+                {tab.title}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
     </View>
   );
@@ -499,7 +498,11 @@ const styles = StyleSheet.create({
 
   settingsContainer: {
     flex: 1,
+  },
+
+  settingsContent: {
     padding: 16,
+    paddingBottom: 30,
   },
 
   settingsTitle: {
